@@ -60,8 +60,8 @@ integration to read the current main version of the relevant skill and shared pr
 
 - Creation: skills/create-issue/SKILL.md
 - Review/refinement: skills/refine-issue/SKILL.md
-- Protocol: protocol/ISSUE_AUTHORING.md
-- Visual design, when applicable: protocol/VISUAL_ARTIFACTS.md
+- Protocol: skills/create-issue/references/ISSUE_AUTHORING.md
+- Visual design, when applicable: skills/create-issue/references/VISUAL_ARTIFACTS.md
 
 For status questions, use current GitHub evidence read-only. Report the blocker
 and one next action. Perform local package updates only on explicit request
