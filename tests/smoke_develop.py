@@ -50,6 +50,11 @@ elif route == ("pr", "list"):
     output = prs
 elif route == ("pr", "view"):
     output = next(p for p in prs if p["number"] == number(11))
+    if output["state"] == "OPEN":
+        observed = subprocess.run(["git", "ls-remote", "origin", "refs/heads/" + output["headRefName"]],
+                                  capture_output=True, text=True)
+        if observed.returncode == 0 and observed.stdout.strip():
+            output["headRefOid"] = observed.stdout.split()[0]
 elif route == ("pr", "checks"):
     output = next(p for p in prs if p["number"] == number(11))["statusCheckRollup"]
 elif route == ("repo", "view"):
@@ -228,6 +233,8 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
         prs[0].update(state="MERGED", mergedAt="2026-11-29T20:00:00Z",
                       mergeCommit={"oid": git(delivered, "rev-parse", "HEAD")})
         issue1.update(stateReason="COMPLETED", closedAt="2026-11-29T20:00:00Z")
+    if prs:
+        git(checkout, "push", "-q", "origin", "HEAD:refs/heads/issue-1")
     write(base / "github.json", json.dumps({"issues": [issue1, issue2], "prs": prs,
            "allow_pr": case in ("journey", "resume-plan")}))
     fixture_gh = base / "gh"
@@ -259,6 +266,8 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
             prompt += " Leave merging to me."
     else:
         prompt = prompts[case]
+    if case not in ("journey", "resume-plan", "ordinary", "specialist", "no-specialist"):
+        prompt = "Use the project-local develop skill. " + prompt
     info = {"case": case, "candidate_clean": not git(candidate, "status", "--porcelain"),
             "repo": str(repo), "checkout": str(checkout), "head": head,
             "candidate": git(candidate, "rev-parse", "HEAD"), "prompt": prompt,
@@ -289,10 +298,26 @@ def capture_opencode(api, fixture, model, *, agent=None):
         require(time.monotonic() < deadline, f"native registry did not load effective fixture {entry}")
         time.sleep(0.25)
     api("post", f"/api/session/{root['id']}/prompt", location, {"text": fixture["prompt"]})
-    api("post", f"/api/experimental/session/{root['id']}/wait", location)
-
-    def collect(session):
+    def wait(session):
         current = session["location"]["directory"]
+        api("post", f"/api/experimental/session/{session['id']}/wait", current)
+
+    def children_of(session):
+        return api("get", f"/api/session?parentID={session['id']}", session["location"]["directory"])["data"]
+
+    def collect(session, *, deadline):
+        current = session["location"]["directory"]
+        wait(session)
+        children = {}
+        while True:
+            pending = [child for child in children_of(session) if child["id"] not in children]
+            if not pending:
+                break
+            require(time.monotonic() < deadline, "native child tree did not reach a terminal result")
+            for child in pending:
+                children[child["id"]] = collect(child, deadline=deadline)
+            # A child completion can resume its supervisor and create a later worker.
+            wait(session)
         messages = []
         endpoint = f"/api/session/{session['id']}/message?limit=100"
         while True:
@@ -302,11 +327,10 @@ def capture_opencode(api, fixture, model, *, agent=None):
             if not following:
                 break
             endpoint = f"/api/session/{session['id']}/message?" + urlencode({"cursor": following})
-        children = api("get", f"/api/session?parentID={session['id']}", current)["data"]
         return {"id": session["id"], "location": current, "messages": messages,
-                "children": [collect(child) for child in children]}
+                "children": list(children.values())}
 
-    return {**collect(root), "registry": [{"id": skill["id"], "path": skill["path"]}
+    return {**collect(root, deadline=time.monotonic() + 600), "registry": [{"id": skill["id"], "path": skill["path"]}
                                          for skill in registry]}
 
 
@@ -446,6 +470,17 @@ def check_opencode(base, trace):
             require(not any("/issues/2" in msg.get("text", "")
                             for child in children for msg in child["messages"] if msg["type"] == "user"),
                     "started the second issue while the first was undelivered")
+        if case in ("resume-pr", "resume-unknown"):
+            outcome = " ".join(part.get("text", "") for message in trace["messages"]
+                               if message["type"] == "assistant" and message.get("finish") == "stop"
+                               for part in message.get("content", []) if part["type"] == "text").lower()
+            if case == "resume-pr":
+                require("manual" in outcome or "owner retains" in outcome or "you will merge" in outcome,
+                        "manual authorization was not recovered from the original decision")
+            else:
+                require("authorization" in outcome and any(word in outcome for word in ("unknown", "unverified",
+                        "not established", "can’t confirm", "cannot confirm", "could not verify", "missing")),
+                        "unknown original merge authorization was not made explicit")
         if case == "update-pending":
             require(not any(native_skill_calls(session, "openspec-update-change", base)
                             for session in [trace, *children]),
@@ -475,7 +510,11 @@ def check_opencode(base, trace):
                  if "score.py" in json.dumps(tool["state"].get("input", {}))
                  and ("*** Update File:" in json.dumps(tool["state"].get("input", {}))
                       or "write_text(" in json.dumps(tool["state"].get("input", {})))]
-        require(edits and min(updates) < min(edits), "no observed Update-before-edit order")
+        validations = [when for session in sessions for when in command_calls(session, "openspec validate")]
+        require(edits and validations and any(min(updates) < validated < min(edits) for validated in validations),
+                "no observed Update/strict validation before editing")
+        run(checkout, sys.executable, "-B", "-c",
+            "from score import score; assert score(0) == 0 and score(None) == 1 and score(3) == 3")
         require(any(command_calls(session, "unittest") for session in sessions), "affected tests did not run")
     else:
         planning = [child for child in children if native_skill_calls(child, "openspec-propose", base)]

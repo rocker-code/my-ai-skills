@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,53 @@ ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
            "apply": "openspec-apply-change", "verify": "openspec-verify-change",
            "archive": "openspec-archive-change"}
+
+
+def recovery_probe(api, fixture, helper):
+    """Real native identity, interrupted shell and ownership transfer without inference."""
+    directory = fixture["checkout"]
+    sessions = [api("post", "/api/session", directory,
+                    {"location": {"directory": directory}})["data"] for _ in range(2)]
+    assert all(session["location"]["directory"] == directory for session in sessions)
+    original, fresh = (session["id"] for session in sessions)
+    assert original != fresh
+
+    def shell(session_id, tokens):
+        command = shlex.join(tokens)
+        api("post", f"/api/session/{session_id}/shell", directory, {"command": command})
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            messages = api("get", f"/api/session/{session_id}/message", directory)["data"]
+            receipt = next((item for item in messages if item["type"] == "shell"
+                            and item["command"] == command), None)
+            if receipt and receipt["status"] != "running":
+                detail = api("get", f"/api/shell/{receipt['shellID']}", directory)["data"]
+                assert detail["id"] == receipt["shellID"] and detail["cwd"] == directory
+                return detail
+            time.sleep(0.2)
+        raise RuntimeError("UNVERIFIED: native shell terminal receipt unavailable")
+
+    def ownership(session, action, *args):
+        return shell(session, [str(helper), action, "--path", directory, "--session", session,
+                               "--json", *args])
+
+    scope = ["--issue", "https://github.com/fixture/develop/issues/1", "--branch", "issue-1"]
+    assert ownership(original, "reserve", *scope, "--run", original, "--stage", "apply")["exit"] == 0
+    assert ownership(original, "verify")["exit"] == 0
+    assert ownership(fresh, "verify")["exit"] == 3
+    interrupted = shell(original, ["python3", "-c", "import os,signal; os.kill(os.getpid(),signal.SIGINT)"])
+    assert interrupted["status"] in ("exited", "killed")
+    assert interrupted.get("signal") == "SIGINT" or interrupted.get("exit") in (-2, 130)
+    assert ownership(original, "release", "--state", "WAITING")["exit"] == 0
+    assert ownership(fresh, "reserve", *scope, "--run", fresh, "--stage", "apply")["exit"] == 0
+    assert ownership(original, "verify")["exit"] == 3
+    assert ownership(fresh, "verify")["exit"] == 0
+    assert shell(fresh, ["git", "rev-parse", "--verify", fixture["head"]])["exit"] == 0
+    assert shell(fresh, ["openspec", "status", "--change", "preserve-score", "--json"])["exit"] == 0
+    assert ownership(fresh, "release", "--state", "WAITING")["exit"] == 0
+    return {"old_session": original, "fresh_session": fresh, "checkout": directory,
+            "proposal_pin": fixture["head"], "interrupted": {key: interrupted.get(key) for key in
+            ("id", "exit", "status", "signal")}, "test_gate": "incomplete", "owner_released": True}
 
 
 def main():
@@ -197,6 +245,9 @@ def main():
                 record["invoked"][skill] = {"session_id": session_id,
                                               "skill_message": True}
             results["locations"][location.name] = record
+        recovery = setup(base / "native-shell-recovery", "resume-plan")
+        results["native_shell_recovery"] = recovery_probe(
+            api, recovery, active / "scripts/worktree-reservation")
         results["bootstrap"] = "PASS"
         if args.case:
             fixture_dir = base / args.case

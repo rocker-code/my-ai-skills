@@ -436,6 +436,10 @@ def main():
     try:
         results["codex"] = run([cli, "--version"]).strip()
         results["openspec"] = run([openspec, "--version"]).strip()
+        # The fixture never copies credentials; absence of the legacy cache is
+        # checked without reading an auth file or tapping the personal profile.
+        assert not (codex_home / "auth.json").exists()
+        results["personal_auth_reused"] = False
         help_text = run([cli, "exec", "--help"])
         if not all(flag in help_text for flag in ("--json", "--cd", "--ephemeral", "--sandbox")):
             raise RuntimeError("BLOCKED: required native exec flags unavailable")
