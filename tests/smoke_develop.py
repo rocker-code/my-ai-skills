@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Disposable Git/GitHub fixtures and observations for a real develop supervisor.
 
-The fixture only supplies external facts. It does not dispatch workers, perform
-OpenSpec actions or decide whether a workflow can advance. The OpenCode or
+The fixture supplies external facts and provisions disposable projects. It does
+not dispatch workers or decide whether a workflow can advance. The OpenCode or
 Codex supervisor is the agent which receives the printed natural request.
 """
 import argparse
@@ -166,7 +166,21 @@ def make_plan(checkout, env, *, completed, accept_zero):
 def setup(base, case, *, candidate=ROOT, codex_collaboration=False, opencode_recovery=False):
     base.mkdir(mode=0o700, parents=True)
     candidate = candidate.resolve()
-    env = {**os.environ, "OPENSPEC_TELEMETRY": "0"}
+    source_project = base.resolve() / "openspec-source"
+    source_project.mkdir()
+    home = source_project / "home"
+    home.mkdir()
+    env = {key: os.environ[key] for key in ("PATH", "LANG", "TMPDIR") if key in os.environ}
+    env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+               XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
+               XDG_STATE_HOME=str(home / ".local/state"), OPENSPEC_TELEMETRY="0")
+    workflows = ["explore", "propose", "apply", "verify", "archive", "sync", "update"]
+    run(source_project, "openspec", "config", "set", "workflows", json.dumps(workflows), env=env)
+    run(source_project, "openspec", "config", "set", "profile", "custom", env=env)
+    init_help = run(source_project, "openspec", "init", "--help", env=env)
+    scope = ["--scope", "project"] if "--scope" in init_help else []
+    run(source_project, "openspec", "init", "--tools", "agents", *scope, env=env)
+    official_skills = source_project / ".agents/skills"
     repo, origin, checkout = base / "repo", base / "origin.git", base / "issue one"
     repo.mkdir()
     git(repo, "init", "-qb", "main")
@@ -266,11 +280,10 @@ for that first call.
                              "Fill in the actual issue numbers and run IDs.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
-    for source in (candidate / "skills", candidate / ".agents/skills"):
-        for item in source.iterdir():
-            if (item / "SKILL.md").is_file():
-                shutil.copytree(item, repo / ".opencode/skills" / item.name)
-                shutil.copytree(item, repo / ".agents/skills" / item.name, dirs_exist_ok=True)
+    package_skills = [item for item in (candidate / "skills").iterdir() if (item / "SKILL.md").is_file()]
+    for item in [*package_skills, *(official_skills / name for name in OPENSPEC_SKILLS)]:
+        shutil.copytree(item, repo / ".opencode/skills" / item.name)
+        shutil.copytree(item, repo / ".agents/skills" / item.name)
     if case in ("specialist", "no-specialist"):
         external = {"fixture-swift-review": "Swift iOS contracts",
                     **({"fixture-fastapi-review": "FastAPI Python route contracts"}
@@ -379,7 +392,7 @@ for that first call.
         run(other, helper, "verify", "--session", "fixture-second-writer")
         run(other, helper, "release", "--session", "fixture-second-writer", "--state", "WAITING")
         effective = checkout / ".opencode/skills/openspec-explore/SKILL.md"
-        upstream = candidate / ".agents/skills/openspec-explore/SKILL.md"
+        upstream = official_skills / "openspec-explore/SKILL.md"
         require(effective.read_bytes() == upstream.read_bytes(), "fixture Explore differs from official source")
         candidates.append({"path": str(other), "issue": 2, "run": "fixture-second-writer"})
     if case in ("resume-plan", "resume-ambiguous"):
