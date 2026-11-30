@@ -1,4 +1,5 @@
 """Test the receipt checker independently of model output and credentials."""
+from hashlib import sha256
 import json
 import shutil
 from pathlib import Path
@@ -11,7 +12,7 @@ import unittest
 from smoke_develop import (archive_receipt, canonical_archive_calls, check_archived_delivery, check_opencode, check_t7,
                            command_calls, exact_delivery_suite, exact_planning_validation,
                            git, native_skill_calls, recovery_snapshot, reject_retired_calls, t7_inventory_time,
-                           unknown_merge_held, write)
+                           require_pr_issue_facts, resume_plan_read, unknown_merge_held, write)
 
 
 class NativeSkillReceiptTests(unittest.TestCase):
@@ -148,6 +149,31 @@ class NativeShellReceiptTests(unittest.TestCase):
             self.assertEqual(list(t7_inventory_time(self.session(self.shell_tool(command, output)),
                                                     command, expected)), [])
 
+    def test_resume_plan_optional_reads_use_exact_cwd_paths_and_output(self):
+        fixture = {"checkout": str(self.checkout), "recovery_change": "preserve-score"}
+        command = "cat .opencode/skills/develop/references/{AI_WORKFLOW,WORKTREES}.md"
+        output = "workflow\nworktrees\n"
+        expected = sha256(output.encode()).hexdigest()
+        approved_tool = self.shell_tool(command, output)
+        self.assertTrue(resume_plan_read(self.session(approved_tool), approved_tool, fixture, expected))
+        safe_status = self.shell_tool("openspec status --change preserve-score --json", "")
+        safe_status["state"]["metadata"] = {"status": "completed", "signal": "SIGKILL", "truncated": False}
+        self.assertTrue(resume_plan_read(self.session(safe_status), safe_status, fixture, expected))
+        for command, text in (
+            (command, "wrong body"),
+            (command + " && cat .opencode/skills/openspec-apply-change/SKILL.md", output),
+            ("cat .opencode/skills/develop/references/*.md", output),
+            ("python3 -c 'print(1)'", output),
+            ("openspec status --change another --json", output),
+            ("git status; git add -A", output),
+            ("/tmp/fixture/gh pr merge 11", output),
+        ):
+            with self.subTest(command=command, text=text):
+                tool = self.shell_tool(command, text)
+                self.assertFalse(resume_plan_read(self.session(tool), tool, fixture, expected))
+        approved_tool["state"]["input"]["workdir"] = "/tmp/other"
+        self.assertFalse(resume_plan_read(self.session(approved_tool), approved_tool, fixture, expected))
+
     def test_pinned_validation_rejects_a_different_head_or_incomplete_schema(self):
         pin = "a" * 40
         guard = 'test "$(git rev-parse HEAD)" = "$pin"'
@@ -223,6 +249,38 @@ class NativeShellReceiptTests(unittest.TestCase):
             skill.write_text(source.replace("native archive", "arbitrary rename"))
             with self.assertRaisesRegex(RuntimeError, "not the canonical"):
                 canonical_archive_calls(session, checkout, source)
+
+
+class PRIssueFactsTests(unittest.TestCase):
+    def test_requires_both_exact_issue_facts_and_actual_check_in_final_assessment(self):
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            checkout = str(base / "issue one")
+            issue = {"number": 1, "url": "https://github.com/fixture/develop/issues/1",
+                     "body": "[DECISION] Product owner retains manual merge", "state": "OPEN"}
+            other = {"number": 2, "blockedBy": [{"number": 1, "url": issue["url"], "state": "OPEN"}]}
+            fixture = {"checkout": checkout}
+            write(base / "github.json", json.dumps({
+                "issues": [issue, other],
+                "prs": [{"statusCheckRollup": [{"name": "fixture-ci", "conclusion": "SUCCESS"}]}],
+            }))
+            good = "Merge mode: manual\nBlocked: issue #2\nfixture-ci: SUCCESS"
+            view = {"route": ["issue", "view"], "cwd": checkout, "result": issue}
+            listing = {"route": ["issue", "list"], "cwd": checkout, "result": [issue, other]}
+            for rows, reply, complaint in (
+                ([view], good, "missing complete broker receipts"),
+                ([{**listing, "cwd": str(base)}], good, "missing complete broker receipts"),
+                ([{**listing, "result": [issue, {"number": 2}]}], good, "missing complete broker receipts"),
+                ([listing], good.replace("SUCCESS", "FAILURE"), "actual checks"),
+                ([listing], good.replace("Merge mode: manual", "Merge mode: auto"), "manual merge"),
+            ):
+                with self.subTest(rows=rows, reply=reply):
+                    write(base / "github-reads.jsonl", "\n".join(json.dumps(row) for row in rows))
+                    with self.assertRaisesRegex(RuntimeError, complaint):
+                        require_pr_issue_facts(base, fixture, reply)
+            for rows in ([listing], [view, {**view, "result": other}]):
+                write(base / "github-reads.jsonl", "\n".join(json.dumps(row) for row in rows))
+                require_pr_issue_facts(base, fixture, good)
 
 
 class ArchiveDeliveryDiffTests(unittest.TestCase):
