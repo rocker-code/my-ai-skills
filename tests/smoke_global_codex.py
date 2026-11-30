@@ -215,8 +215,10 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
     root = threads[root_id]
     require(root["cwd"] == str(checkout) and not root.get("forkedFromId"), "wrong Codex supervisor root")
     parent_items = completed_items(root)
+    # CLI stdin may contribute one trailing newline to the recorded input.
+    accepted_prompts = (fixture["prompt"], fixture["prompt"] + "\n")
     require(any(item.get("type") == "userMessage" and
-                any(part.get("type") == "text" and part.get("text") == fixture["prompt"]
+                any(part.get("type") == "text" and part.get("text") in accepted_prompts
                     for part in item.get("content", [])) for item in parent_items),
             "the native supervisor did not receive the original natural request")
     paths = registry[checkout]

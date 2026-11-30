@@ -108,6 +108,25 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 with self.subTest(receipt=wrong):
                     self.assertEqual(smoke.verified_skill_use([wrong], skill), [])
 
+    def test_codex_checker_accepts_only_exact_prompt_or_one_transport_newline(self):
+        checkout = Path("/fixture/checkout")
+        prompt = "Take care of issue #1. Leave merging to me."
+        fixture = {"candidate_clean": True, "checkout": str(checkout), "prompt": prompt}
+        for recorded, expected_error in (
+            (prompt, "no native successful full read"),
+            (prompt + "\n", "no native successful full read"),
+            (prompt + "\n\n", "did not receive the original natural request"),
+            (" " + prompt, "did not receive the original natural request"),
+            (prompt.replace("Leave merging to me.", "Merge the PR."), "did not receive the original natural request"),
+        ):
+            with self.subTest(recorded=recorded):
+                item = {"type": "userMessage", "content": [{"type": "text", "text": recorded}]}
+                root = {"id": "fixture-thread", "cwd": str(checkout),
+                        "turns": [{"status": "completed", "items": [item]}]}
+                with self.assertRaisesRegex(RuntimeError, expected_error):
+                    smoke.check_codex(checkout.parent, fixture, root["id"], {root["id"]: root},
+                                      {checkout: {"develop": checkout / "SKILL.md"}})
+
     def test_native_thread_missing_terminal_turn_is_not_approval(self):
         thread = {"id": "fixture-thread", "turns": [{"status": "completed",
                                                      "items": [{"type": "agentMessage"}]}]}
