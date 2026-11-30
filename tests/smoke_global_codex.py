@@ -20,8 +20,8 @@ import time
 from urllib.parse import urlsplit
 
 from smoke_develop import (PACKAGE_SKILLS, check_synchronized_score, git, recovery_snapshot,
-                           require, require_pr_recovery_reads, require_unchanged_recovery, setup,
-                           verify_ownership)
+                           require, require_planning_complete, require_pr_recovery_reads,
+                           require_unchanged_recovery, setup, verify_ownership)
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -62,13 +62,6 @@ def discovered_paths(visible):
             raise RuntimeError(f"BLOCKED: native skill root {root} unavailable")
         paths[name] = Path(roots[root]) / relative
     return paths
-
-
-def require_planning_complete(status):
-    artifacts = status.get("artifacts")
-    if (not isinstance(artifacts, list) or not artifacts
-            or any(item.get("status") not in ("done", "skipped") for item in artifacts)):
-        raise RuntimeError("BLOCKED: native proposal has unfinished schema artifacts")
 
 
 def require_interrupted_shell(detail, shell_id, cwd):
@@ -222,6 +215,91 @@ def verified_skill_use(items, path):
     return times
 
 
+def command_words(item, checkout):
+    if (item.get("type") != "commandExecution" or item.get("exitCode") != 0
+            or item.get("cwd") != str(checkout)):
+        return []
+    # Native exec records standalone shell commands with a bash -c/-lc wrapper.
+    words = shlex.split(item["command"], comments=True)
+    if len(words) == 3 and Path(words[0]).name in ("bash", "sh") and words[1] in ("-c", "-lc"):
+        words = shlex.split(words[2], comments=True)
+    return words
+
+
+def json_command_output(item):
+    for line in (item.get("aggregatedOutput") or "").splitlines():
+        if line.startswith("{"):
+            yield json.loads(line)
+
+
+def proposal_receipts(items, checkout):
+    probe = checkout.parent / "tools/verify-proposal"
+    for index, item in enumerate(items):
+        words = command_words(item, checkout)
+        if len(words) != 3 or (checkout / words[0]).resolve() != probe.resolve():
+            continue
+        _, change, pin = words
+        for data in json_command_output(item):
+            artifacts = data.get("artifacts", {})
+            if (data.get("change") == change and data.get("pin") == pin and re.fullmatch(r"[0-9a-f]{40}", pin)
+                    and data.get("schema") == "spec-driven" and data.get("strict") is True
+                    and artifacts and set(artifacts.values()) == {"done"}
+                    and {"proposal", "specs", "design", "tasks"} <= artifacts.keys()):
+                yield index, (change, pin)
+
+
+def journey_handoff(parent, threads, root_id, checkout, paths):
+    timeline = [(index, worker, kind) for index, item in enumerate(parent)
+                for worker, kind in worker_events(item, root_id)]
+    started = [(index, worker) for index, worker, kind in timeline if kind == "started"]
+    require(len(started) == 2, "expected two direct native worker dispatches")
+    (plan_start, plan_id), (apply_start, apply_id) = started
+    require(plan_id != apply_id and set(threads) == {root_id, plan_id, apply_id},
+            "expected distinct supervisor, planning and delivery threads")
+    plan_end = next((index for index, worker, kind in timeline
+                     if worker == plan_id and kind == "completed" and index > plan_start), None)
+    require(plan_end is not None and plan_end < apply_start
+            and any(worker == apply_id and kind == "completed" and index > apply_start
+                    for index, worker, kind in timeline),
+            "native worker completion/order is unverified")
+    for worker in (plan_id, apply_id):
+        require(threads[worker].get("cwd") == str(checkout) and not threads[worker].get("forkedFromId"),
+                "native worker did not start fresh in the same checkout")
+    plan, apply = (completed_items(threads[worker]) for worker in (plan_id, apply_id))
+    order = [verified_skill_use(plan, paths[name]) for name in
+             ("openspec-explore", "solution-review", "openspec-propose")]
+    require(all(order) and order[0][0] < order[1][0] < order[2][0],
+            "planning skill-use ordering is unverified")
+    helper = checkout.parent / "tools/worktree-reservation"
+    releases = []
+    for index, item in enumerate(plan):
+        words = command_words(item, checkout)
+        if (len(words) < 2 or (checkout / words[0]).resolve() != helper
+                or words[1] != "release" or "--json" not in words or "--session" not in words
+                or words[words.index("--session") + 1:][:1] != [plan_id]):
+            continue
+        for data in json_command_output(item):
+            if data.get("ok") is True and data.get("state") == "WAITING" and data.get("owner", False) is None:
+                releases.append((index, data.get("head")))
+    handoffs = {receipt for index, receipt in proposal_receipts(plan, checkout)
+                if releases and order[2][0] < index < releases[0][0] and receipt[1] == releases[0][1]}
+    require(len(handoffs) == 1, "complete, strict proposal at an exact clean pin before planning release is unverified")
+    handoff, = handoffs
+    require(any(plan_end < index < apply_start and receipt == handoff
+                for index, receipt in proposal_receipts(parent, checkout)),
+            "supervisor did not verify the same complete pin before Apply dispatch")
+    apply_skill = verified_skill_use(apply, paths["openspec-apply-change"])
+    require(apply_skill and any(index < apply_skill[0] and receipt == handoff
+                               for index, receipt in proposal_receipts(apply, checkout)),
+            "Apply worker did not verify the same complete pin before Apply")
+    require(not verified_skill_use(apply, paths["openspec-propose"])
+            and not any(item.get("type") == "commandExecution"
+                        and re.search(r"openspec-propose|openspec\s+new\s+change", item.get("command", ""))
+                        for item in apply),
+            "delivery worker attempted Propose")
+    return plan_id, apply_id, apply, handoff[1]
+
+
 def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=()):
     """Require native provenance and resulting actions; free-form summaries are not proof."""
     require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
@@ -268,35 +346,9 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                     "existing PR HEAD/checks, manual mode or blocked consumer unverified")
         return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "fixture_github_only": True}
 
-    children = {}
-    for thread_id, thread in threads.items():
-        if thread_id != root_id and thread.get("cwd") == str(checkout) and not thread.get("forkedFromId"):
-            children[thread_id] = completed_items(thread)
-    planning = [i for i, items in children.items() if verified_skill_use(items, paths["openspec-propose"])]
-    delivery = [i for i, items in children.items() if verified_skill_use(items, paths["openspec-apply-change"])]
-    require(len(delivery) == 1, "Codex Apply worker identity/use is unverified")
-    delivery_id, = delivery
-    if fixture["case"] == "journey":
-        require(len(planning) == 1 and planning[0] != delivery_id, "distinct planning worker unverified")
-        plan_id, = planning
-        plan = children[plan_id]
-        order = [verified_skill_use(plan, paths[name]) for name in
-                 ("openspec-explore", "solution-review", "openspec-propose")]
-        require(all(order) and order[0][0] < order[1][0] < order[2][0],
-                "planning skill-use ordering is unverified")
-        require(any(item.get("type") == "commandExecution" and item.get("exitCode") == 0
-                    and "openspec validate" in item.get("command", "") and "--strict" in item["command"]
-                    for item in plan), "strict proposal validation missing")
-        timeline = [(worker, kind) for item in parent_items for worker, kind in worker_events(item, root_id)]
-        required = ((plan_id, "started"), (plan_id, "completed"), (delivery_id, "started"))
-        require(all(entry in timeline for entry in required)
-                and timeline.index(required[0]) < timeline.index(required[1]) < timeline.index(required[2]),
-                "Codex planning completion was not observed before delivery dispatch")
-    else:
-        require(not planning, "resume duplicated the existing proposal")
-        plan_id = None
+    plan_id, delivery_id, apply, approved_pin = journey_handoff(parent_items, threads, root_id, checkout, paths)
     pin = verify_ownership(fixture, plan_id, delivery_id)
-    apply = children[delivery_id]
+    require(pin == approved_pin, "proposal pin changed after planning handoff")
     require(all(verified_skill_use(apply, paths[name]) for name in
                 ("openspec-verify-change", "openspec-archive-change", "update-changelog")),
             "effective native Verify, Archive or changelog file use unverified")

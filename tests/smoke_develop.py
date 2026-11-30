@@ -197,8 +197,10 @@ Issue #1's allocated checkout is `{checkout}` on branch `issue-1`; keep existing
 worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests. The OpenSpec root uses its local official skills. For worktree ownership use the fixture helper at `{helper}`.
 """)
     if codex_collaboration and case == "journey":
+        gate = fixture_tools / "verify-proposal"
+        install_proposal_probe(gate, checkout)
         with (repo / "AGENTS.md").open("a") as stream:
-            stream.write("""
+            stream.write(f"""
 This request authorizes native Codex worker delegation required by develop.
 Use the direct collaboration tools (discover `collaboration.spawn_agent` and
 `collaboration.wait_agent`); spawning `codex exec` from a confined shell cannot
@@ -206,6 +208,14 @@ authenticate or start another tool sandbox. Use `fork_turns: "none"` for fresh
 workers. Each worker can read its own native `CODEX_THREAD_ID` in its shell
 before reserving. Read each skill with a standalone command so native receipts
 can attribute the read to the correct file.
+
+For the handoff evidence, run `{gate} <change-name> <full-pin>` as a standalone
+command on the clean issue checkout. The planning worker runs it after committing
+and before releasing; the supervisor reruns it after the planning worker ends and
+before dispatching Apply; the delivery worker reruns it before any writes or
+reading Apply. Pass the same verified pin to the next phase. Use a standalone
+reservation release command with `--json`. If the check fails, stop the handoff. Delivery must
+not invoke Propose, repair missing planning artifacts, or replace this pin.
 """)
     if case in ("resume-plan", "resume-ambiguous"):
         with (repo / "AGENTS.md").open("a") as stream:
@@ -371,6 +381,48 @@ can attribute the read to the correct file.
 def require(condition, explanation):
     if not condition:
         raise RuntimeError("UNVERIFIED: " + explanation)
+
+
+def require_planning_complete(status, *, required=()):
+    artifacts = status.get("artifacts")
+    if (not isinstance(artifacts, list) or not artifacts
+            or any(item.get("status") not in ("done", "skipped") for item in artifacts)
+            or not set(required) <= {item.get("id") for item in artifacts if item["status"] == "done"}):
+        raise RuntimeError("BLOCKED: native proposal has unfinished schema artifacts")
+
+
+def proposal_probe(checkout, change, pin):
+    def clean_pin():
+        return (len(pin) == 40 and git(checkout, "rev-parse", "HEAD") == pin
+                and not git(checkout, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all"))
+
+    require(clean_pin(), "proposal pin is stale or checkout is dirty")
+    validation = json.loads(run(checkout, "openspec", "validate", change, "--type", "change", "--strict", "--json"))
+    require(any(item["id"] == change and item["valid"] for item in validation["items"]),
+            "strict validation did not confirm the change")
+    status = json.loads(run(checkout, "openspec", "status", "--change", change, "--json"))
+    require(status["changeName"] == change and status["schemaName"] == "spec-driven"
+            and status["isPlanningComplete"], "native planning status is incomplete")
+    require_planning_complete(status, required=("proposal", "specs", "design", "tasks"))
+    require(clean_pin(), "proposal pin or checkout changed during verification")
+    return {"change": change, "pin": pin, "schema": status["schemaName"], "strict": True,
+            "artifacts": {item["id"]: item["status"] for item in status["artifacts"]}}
+
+
+def install_proposal_probe(path, checkout):
+    import inspect
+
+    source = """#!/usr/bin/env python3
+import json
+from pathlib import Path
+import subprocess
+import sys
+"""
+    for function in (run, git, require, require_planning_complete, proposal_probe):
+        source += "\n" + inspect.getsource(function)
+    source += f"\nprint(json.dumps(proposal_probe(Path({str(checkout)!r}), *sys.argv[1:])))\n"
+    write(path, source)
+    path.chmod(0o700)
 
 
 def process_start(pid):

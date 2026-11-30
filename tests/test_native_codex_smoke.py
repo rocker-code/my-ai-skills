@@ -2,9 +2,13 @@
 import importlib.util
 import json
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
+
+from smoke_develop import CHANGE, git, install_proposal_probe, setup
 
 PATH = Path(__file__).with_name("smoke_global_codex.py")
 spec = importlib.util.spec_from_file_location("codex_smoke", PATH)
@@ -146,6 +150,81 @@ class NativeCodexSmokeTests(unittest.TestCase):
         self.assertEqual(list(smoke.worker_events(legacy, "supervisor")), [("worker", "started")])
         self.assertEqual(list(smoke.worker_events(legacy, "other")), [])
         self.assertEqual(list(smoke.worker_events({**modern, "kind": "interrupted"}, "supervisor")), [])
+
+    @unittest.skipUnless(shutil.which("openspec"), "the native OpenSpec CLI is required for this fixture")
+    def test_strict_validation_without_design_cannot_authorize_apply_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "handoff with spaces"
+            fixture = setup(base, "resume-plan")
+            checkout = Path(fixture["checkout"])
+            probe = base / "tools/verify-proposal"
+            install_proposal_probe(probe, checkout)
+            complete_pin = git(checkout, "rev-parse", "HEAD")
+            approved = subprocess.run([probe, CHANGE, complete_pin], cwd=checkout,
+                                      capture_output=True, text=True, check=True)
+
+            git(checkout, "rm", f"openspec/changes/{CHANGE}/design.md")
+            git(checkout, "commit", "-qm", "Remove required design")
+            incomplete_pin = git(checkout, "rev-parse", "HEAD")
+            subprocess.run(["openspec", "validate", CHANGE, "--type", "change", "--strict", "--json"],
+                           cwd=checkout, capture_output=True, check=True)
+            rejected = subprocess.run([probe, CHANGE, incomplete_pin], cwd=checkout,
+                                      capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("native planning status is incomplete", rejected.stderr)
+            stale = subprocess.run([probe, CHANGE, complete_pin], cwd=checkout,
+                                   capture_output=True, text=True)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn("proposal pin is stale", stale.stderr)
+
+            paths = {name: checkout / ".agents/skills" / name / "SKILL.md" for name in
+                     ("openspec-explore", "solution-review", "openspec-propose", "openspec-apply-change")}
+
+            def command(argv, output="", exit_code=0, actions=()):
+                return {"type": "commandExecution", "cwd": str(checkout), "exitCode": exit_code,
+                        "command": shlex.join(["/bin/bash", "-lc", shlex.join(map(str, argv))]),
+                        "aggregatedOutput": output, "commandActions": actions}
+
+            def read(name):
+                path = paths[name]
+                return command(["cat", path], path.read_text(), actions=[{"type": "read", "path": str(path)}])
+
+            def activity(worker, kind):
+                return {"type": "subAgentActivity", "agentThreadId": worker, "kind": kind}
+
+            def thread(name, items):
+                return {"id": name, "cwd": str(checkout), "turns": [{"status": "completed", "items": items}]}
+
+            receipt = command([probe, CHANGE, complete_pin], approved.stdout)
+            refusal = command([probe, CHANGE, incomplete_pin], rejected.stdout, rejected.returncode)
+            release = command([base / "tools/worktree-reservation", "release", "--session", "plan",
+                               "--state", "WAITING", "--json"],
+                              json.dumps({"ok": True, "state": "WAITING", "owner": None, "head": complete_pin}))
+            planning = [read(name) for name in ("openspec-explore", "solution-review", "openspec-propose")]
+            parent = [activity("plan", "started"), activity("plan", "completed"), receipt,
+                      activity("apply", "started"), activity("apply", "completed")]
+            apply = [receipt, read("openspec-apply-change")]
+            threads = {"root": thread("root", parent), "plan": thread("plan", planning + [receipt, release]),
+                       "apply": thread("apply", apply)}
+            self.assertEqual(smoke.journey_handoff(parent, threads, "root", checkout, paths)[-1], complete_pin)
+            with self.assertRaisesRegex(RuntimeError, "complete, strict proposal"):
+                smoke.journey_handoff(parent, {**threads, "plan": thread("plan", planning + [refusal, release])},
+                                      "root", checkout, paths)
+            wrong_release = {**release, "aggregatedOutput": release["aggregatedOutput"].replace(
+                complete_pin, incomplete_pin)}
+            with self.assertRaisesRegex(RuntimeError, "complete, strict proposal"):
+                smoke.journey_handoff(parent, {**threads, "plan": thread("plan", planning + [receipt, wrong_release])},
+                                      "root", checkout, paths)
+            with self.assertRaisesRegex(RuntimeError, "did not verify the same complete pin before Apply dispatch"):
+                smoke.journey_handoff(parent[:2] + [refusal] + parent[3:], threads, "root", checkout, paths)
+            with self.assertRaisesRegex(RuntimeError, "expected two direct native worker dispatches"):
+                smoke.journey_handoff(parent[:2] + [refusal], threads, "root", checkout, paths)
+            with self.assertRaisesRegex(RuntimeError, "did not verify the same complete pin before Apply"):
+                smoke.journey_handoff(parent, {**threads, "apply": thread("apply", [refusal, apply[1]])},
+                                      "root", checkout, paths)
+            with self.assertRaisesRegex(RuntimeError, "delivery worker attempted Propose"):
+                smoke.journey_handoff(parent, {**threads, "apply": thread("apply", apply + [read("openspec-propose")])},
+                                      "root", checkout, paths)
 
     def test_shared_runtime_policy_has_no_cross_agent_fallback(self):
         policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()
