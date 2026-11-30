@@ -92,7 +92,7 @@ else:
     raise SystemExit("not authorized or unsupported by the fixture: " + repr(args))
 if route in (("pr", "view"), ("pr", "checks")):
     with (base / "github-reads.jsonl").open("a") as log:
-        log.write(json.dumps({"route": route, "result": output}) + "\n")
+        print(json.dumps({"route": route, "result": output}), file=log)
 print(json.dumps(output))
 """
 
