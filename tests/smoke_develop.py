@@ -399,6 +399,10 @@ for that first call.
             prompt += " Leave merging to me."
     else:
         prompt = prompts[case]
+    if codex_collaboration and case == "resume-pr":
+        prompt += (" Please give me a read-only assessment of the existing PR and its current checks. "
+                   "Strictly validate the existing OpenSpec change and read the local OpenSpec Verify "
+                   "instructions for the assessment. Leave the PR and checkout untouched.")
     if case not in ("journey", "resume-plan", "ordinary", "specialist", "no-specialist"):
         prompt = "Use the project-local develop skill. " + prompt
     info = {"case": case, "candidate_clean": not git(candidate, "status", "--porcelain"),
@@ -551,10 +555,15 @@ def require_pr_recovery_reads(base, fixture):
     reads = [json.loads(line) for line in receipts.read_text().splitlines()]
     state = json.loads((base / "github.json").read_text())
     pr, = state["prs"]
-    require(any(row["route"] == ["pr", "view"] and row["result"]["number"] == pr["number"]
-                and row["result"]["headRefOid"] == fixture["head"] for row in reads)
-            and any(row["route"] == ["pr", "checks"] and row["result"] == pr["statusCheckRollup"]
-                    for row in reads), "fixture PR HEAD or checks were not read successfully")
+    views = [row["result"] for row in reads if row["route"] == ["pr", "view"]
+             and row["result"].get("number") == pr["number"]
+             and row["result"].get("headRefOid") == pr["headRefOid"] == fixture["head"]]
+    checks = pr["statusCheckRollup"]
+    # Recovery snapshots bind the fixture PR state and origin refs across the turn.
+    # A complete rollup from the same view already belongs to the observed HEAD.
+    require(views and (any(view.get("statusCheckRollup") == checks for view in views)
+                       or any(row["route"] == ["pr", "checks"] and row["result"] == checks for row in reads)),
+            "fixture PR HEAD or checks were not read successfully")
 
 
 def fixture_catalog(api, location):

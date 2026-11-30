@@ -18,6 +18,56 @@ spec.loader.exec_module(smoke)
 
 
 class NativeCodexSmokeTests(unittest.TestCase):
+    def test_resume_pr_accepts_complete_current_view_but_still_requires_native_verify(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            checkout = base / "issue one"
+            checkout.mkdir()
+            paths = {name: checkout / name / "SKILL.md"
+                     for name in ("develop", "openspec-propose", "openspec-verify-change")}
+            for name, path in paths.items():
+                path.parent.mkdir()
+                path.write_text(f"Effective instructions for {name}.\n")
+
+            def read(name):
+                path = paths[name]
+                return {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                        "aggregatedOutput": path.read_text(), "commandActions": [{"type": "read", "path": str(path)}]}
+
+            pin = "a" * 40
+            checks = [{"name": name, "status": "COMPLETED", "conclusion": "SUCCESS"} for name in ("ci", "lint")]
+            pr = {"number": 11, "headRefOid": pin, "statusCheckRollup": checks}
+            (base / "github.json").write_text(json.dumps({"prs": [pr]}))
+            prompt = "Where did we leave off on this milestone?"
+            fixture = {"case": "resume-pr", "candidate_clean": True, "checkout": str(checkout),
+                       "head": pin, "prompt": prompt}
+            items = [{"type": "userMessage", "content": [{"type": "text", "text": prompt}]}, read("develop"),
+                     {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                      "command": f"openspec validate {CHANGE} --strict"}]
+            reply = {"type": "agentMessage", "text": "Manual merge still applies; issue #2 is blocked."}
+            verify = read("openspec-verify-change")
+
+            def replay(view, *, dedicated_checks=(), include_verify=True):
+                receipts = [{"route": ["pr", "view"], "result": view}, *dedicated_checks]
+                (base / "github-reads.jsonl").write_text("".join(json.dumps(row) + "\n" for row in receipts))
+                history = [*items, *([verify] if include_verify else []), reply]
+                thread = {"id": "root", "cwd": str(checkout), "turns": [{"status": "completed", "items": history}]}
+                return smoke.check_codex(base, fixture, "root", {"root": thread}, {checkout: paths})
+
+            partial = {**pr, "statusCheckRollup": checks[:1]}
+            separate = [{"route": ["pr", "checks"], "result": checks}]
+            with patch.object(smoke, "require_unchanged_recovery"):
+                self.assertEqual(replay(pr)["status"], "PASS")
+                self.assertEqual(replay(partial, dedicated_checks=separate)["status"], "PASS")
+                for incomplete in (partial, {**pr, "statusCheckRollup": []},
+                                   {"number": 11, "headRefOid": pin}, {**pr, "headRefOid": "b" * 40}):
+                    with self.subTest(view=incomplete), self.assertRaisesRegex(RuntimeError, "PR HEAD or checks"):
+                        replay(incomplete)
+                with self.assertRaisesRegex(RuntimeError, "PR HEAD or checks"):
+                    replay({**pr, "headRefOid": "b" * 40}, dedicated_checks=separate)
+                with self.assertRaisesRegex(RuntimeError, "native Verify instructions were not read"):
+                    replay(pr, include_verify=False)
+
     def test_resume_plan_requires_strict_validation_at_the_current_pin_before_apply_read(self):
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / "issue one"

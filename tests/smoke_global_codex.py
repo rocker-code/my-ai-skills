@@ -539,8 +539,9 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                     "no strict validation of the existing change")
             reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
             require_pr_recovery_reads(fixture_dir, fixture)
-            require(verified_skill_use(parent_items, paths["openspec-verify-change"])
-                    and "manual" in reply and "#2" in reply and "blocked" in reply,
+            require(verified_skill_use(parent_items, paths["openspec-verify-change"]),
+                    "native Verify instructions were not read")
+            require("manual" in reply and "#2" in reply and "blocked" in reply,
                     "existing PR HEAD/checks, manual mode or blocked consumer unverified")
         return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "fixture_github_only": True}
 
