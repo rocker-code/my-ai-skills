@@ -5,7 +5,7 @@ description: Develop or resume one GitHub issue or an exact milestone through is
 
 # Develop
 
-Use [AI_WORKFLOW.md](references/AI_WORKFLOW.md) and the project's current rules. The main session selects scope, delegates and verifies results; it does not explore the code or implement. For a status-only request, report live GitHub/Git/OpenSpec evidence, blocker and next action without starting workers.
+Use [AI_WORKFLOW.md](references/AI_WORKFLOW.md) and the project's current rules. Resolve the directory containing this installed `SKILL.md` through the agent's skill discovery. Pass that absolute directory to each worker. Run bundled helpers as `python3 "<develop-skill-dir>/scripts/<helper>"` from the target checkout and use the templates and protocols in [references/](references/). The main session selects scope, delegates and verifies results; it does not explore the code or implement. For a status-only request, report live GitHub/Git/OpenSpec evidence, blocker and next action without starting workers.
 
 For a read-only recovery request, reconcile the existing work as in step 2 and report the next action or blocker. Do not take ownership, dispatch a worker, edit the checkout or change the PR.
 

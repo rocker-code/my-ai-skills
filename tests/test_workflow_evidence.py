@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "scripts/workflow-evidence"
-sys.path.insert(0, str(ROOT / "scripts"))
+CLI = ROOT / "skills/develop/scripts/workflow-evidence"
+sys.path.insert(0, str(ROOT / "skills/develop/scripts"))
 from workflow_evidence import (code_snapshot, export_bundle, from_github, import_bundle, load_manifest,
                                public_projection, record_dir, runner, scrub, verify_manifest)
 

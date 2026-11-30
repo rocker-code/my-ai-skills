@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "scripts/preflight-check"
+CLI = ROOT / "skills/develop/scripts/preflight-check"
 FIXTURES = ROOT / "tests/fixtures/preflight/lock"
 
 

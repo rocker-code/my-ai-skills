@@ -13,8 +13,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "scripts/worktree-reservation"
-sys.path.insert(0, str(ROOT / "scripts"))
+CLI = ROOT / "skills/develop/scripts/worktree-reservation"
+sys.path.insert(0, str(ROOT / "skills/develop/scripts"))
 import worktree_registry as wr
 
 
@@ -855,8 +855,8 @@ class ReservationTest(unittest.TestCase):
 
     def test_helpers_do_not_write_bytecode(self):
         copied = self.root / "helpers"
-        shutil.copytree(ROOT / "scripts", copied, ignore=shutil.ignore_patterns("__pycache__"))
-        helpers = ("issue-context", "pr-context", "workflow-status", "worktree-reservation", "workflow-evidence",
+        shutil.copytree(ROOT / "skills/develop/scripts", copied, ignore=shutil.ignore_patterns("__pycache__"))
+        helpers = ("worktree-reservation", "workflow-evidence",
                    "preflight-check", "attempt-log")
         env = os.environ.copy()
         env.pop("PYTHONDONTWRITEBYTECODE", None)
