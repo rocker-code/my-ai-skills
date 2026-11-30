@@ -10,7 +10,8 @@ import unittest
 
 from smoke_develop import (archive_receipt, canonical_archive_calls, check_archived_delivery, check_opencode, check_t7,
                            command_calls, exact_delivery_suite, exact_planning_validation,
-                           git, native_skill_calls, recovery_snapshot, reject_retired_calls, unknown_merge_held, write)
+                           git, native_skill_calls, recovery_snapshot, reject_retired_calls, t7_inventory_time,
+                           unknown_merge_held, write)
 
 
 class NativeSkillReceiptTests(unittest.TestCase):
@@ -110,6 +111,42 @@ class NativeShellReceiptTests(unittest.TestCase):
         ):
             with self.subTest(command=command, output=output):
                 self.assertEqual(command_calls(self.session(self.shell_tool(command, output)), "--strict"), [])
+
+    def test_native_head_requires_full_sha_from_standalone_head_read(self):
+        pin = "a" * 40
+        self.assertEqual(command_calls(self.session(self.shell_tool("git rev-parse HEAD", pin)), pin), [5])
+        for cmd, output in (("git rev-parse HEAD", pin[:12]),
+                            ("git rev-parse HEAD", pin + "\nother"),
+                            ("git rev-parse HEAD^", pin),
+                            ("echo " + pin, pin),
+                            ("git rev-parse HEAD; git add -A", pin)):
+            with self.subTest(cmd=cmd, output=output):
+                self.assertEqual(command_calls(self.session(self.shell_tool(cmd, output)), pin), [])
+
+    def test_native_refresh_requires_fixture_origin_main_and_exact_command(self):
+        origin = self.checkout.parent / "origin.git"
+        output = f"From {origin}\n * branch            main       -> FETCH_HEAD"
+        for kind, command in (("git fetch", "git fetch origin main"),
+                              ("git pull", "git pull --ff-only origin main")):
+            self.assertEqual(command_calls(self.session(self.shell_tool(command, output)), kind), [5])
+            for cmd, text in ((command, output.replace(str(origin), "/tmp/foreign")),
+                              (command, output.replace("main", "other")),
+                              (command, output + "\nerror: outstanding changes"),
+                              (command, "Already up to date."),
+                              (command.replace("origin", "upstream"), output),
+                              (command + "; git add -A", output)):
+                with self.subTest(cmd=cmd, output=text):
+                    self.assertEqual(command_calls(self.session(self.shell_tool(cmd, text)), kind), [])
+
+    def test_native_inventory_requires_exact_completed_json_in_the_checkout(self):
+        command = "/tmp/fixture/fixture-inventory 2"
+        expected = {"candidates": [{"issue": 1}, {"issue": 2}], "stopped_writer": {"issue": 2}}
+        self.assertEqual(list(t7_inventory_time(
+            self.session(self.shell_tool(command, json.dumps(expected))), command, expected)), [(3, 5)])
+        for output in ('{"candidates":[]}', json.dumps(expected) + "\ntrailing",
+                       '{"exitCode":0,"output":"{}"}'):
+            self.assertEqual(list(t7_inventory_time(self.session(self.shell_tool(command, output)),
+                                                    command, expected)), [])
 
     def test_pinned_validation_rejects_a_different_head_or_incomplete_schema(self):
         pin = "a" * 40

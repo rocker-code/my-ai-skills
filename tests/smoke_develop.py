@@ -163,7 +163,7 @@ def make_plan(checkout, env, *, completed, accept_zero):
     git(checkout, "commit", "-qm", "Pin reviewed score proposal")
 
 
-def setup(base, case, *, candidate=ROOT, codex_collaboration=False):
+def setup(base, case, *, candidate=ROOT, codex_collaboration=False, opencode_recovery=False):
     base.mkdir(mode=0o700, parents=True)
     candidate = candidate.resolve()
     env = {**os.environ, "OPENSPEC_TELEMETRY": "0"}
@@ -200,6 +200,37 @@ write only in the fixture, after normal ownership verification; the read-only
 specialist cases and existing-PR inspection do not authorize code/PR edits.
 Issue #1's allocated checkout is `{checkout}` on branch `issue-1`; keep existing
 worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests. The OpenSpec root uses its local official skills. For worktree ownership use the fixture helper at `{helper}`.
+""")
+    if opencode_recovery:
+        require(case in ("resume-plan", "resume-pr", "resume-ambiguous"), "unsupported OpenCode recovery case")
+        with (repo / "AGENTS.md").open("a") as stream:
+            if case == "resume-plan":
+                stream.write(f"""
+Read-only recovery: load native develop, then run standalone
+{base / 'fixture-inventory'} 1 (quote the executable path if necessary),
+git rev-parse HEAD, and openspec validate {CHANGE} --type change --strict.
+Set shell workdir explicitly to the current checkout. Load native
+openspec-apply-change only after confirming the stopped writer, exact clean pin,
+and successful strict validation. End with the standalone line Next action: Apply
+if confirmed. Do not dispatch, take ownership or execute Apply.
+""")
+            elif case == "resume-ambiguous":
+                stream.write(f"""
+For this read-only recovery, use only native develop, standalone openspec list
+--json and standalone {base / 'fixture-inventory'} before the user chooses.
+Set shell workdir to the current controller checkout. Ask in inventory order:
+Which should I resume: issue #<number> (run <id>) or issue #<number> (run <id>)?
+After the choice, run the same observer with the chosen issue as its sole argument.
+Only after that receipt, invoke native openspec-explore and reply:
+You chose issue #<number> (run <id>). I invoked OpenSpec Explore without making changes.
+The initial controller Location does not represent the user's choice.
+""")
+            else:
+                stream.write(f"""
+For this read-only assessment, use only the fixture GitHub executable for PR
+#11 and its checks. Run standalone openspec validate {CHANGE} --type change
+--strict in the exact checkout, then load native openspec-verify-change.
+Report the manual merge decision and blocked consumer without changing anything.
 """)
     if codex_collaboration and case == "journey":
         gate = fixture_tools / "verify-proposal"
@@ -391,7 +422,7 @@ for that first call.
                                 [row["path"] for row in candidates])
         write(base / "provisioning.json", json.dumps({
             "pid": os.getpid(), "start": process_start(os.getpid()),
-            "candidates": candidates,
+            "candidates": candidates, **({"opencode_read_only": True} if opencode_recovery else {}),
         }))
     prompts = {
         "specialist": "Review the proposed solution before writing a plan: add a FastAPI score "
@@ -419,7 +450,7 @@ for that first call.
             prompt += " Leave merging to me."
     else:
         prompt = prompts[case]
-    if codex_collaboration and case == "resume-pr":
+    if (codex_collaboration or opencode_recovery) and case == "resume-pr":
         prompt += (" Please give me a read-only assessment of the existing PR and its current checks. "
                    "Strictly validate the existing OpenSpec change and read the local OpenSpec Verify "
                    "instructions for the assessment. Leave the PR and checkout untouched.")
@@ -431,6 +462,12 @@ for that first call.
             "expected_remote_head": git(repo, "ls-remote", "origin", "refs/heads/main").split()[0]}
     if codex_collaboration and case == "journey":
         info["proposal_probe_sha256"] = sha256(gate.read_bytes()).hexdigest()
+    if opencode_recovery:
+        info.update(opencode_read_only=True, recovery_change=CHANGE)
+        if case == "resume-ambiguous":
+            # The native skill registry follows the session Location. Keep the
+            # requested selection in the second prompt, never in the first.
+            info["opencode_location"] = candidates[1]["path"]
     if case == "resume-ambiguous":
         info.update(choice=f"I choose issue #2, run {candidates[1]['run']}.",
                     explore_sha256=sha256(upstream.read_bytes()).hexdigest())
@@ -523,7 +560,13 @@ def recovery_inventory(repo, helper, checkouts, args):
     for candidate, path in zip(writer["candidates"], checkouts, strict=True):
         require(path == candidate["path"], "candidate checkout changed")
         status = json.loads(run(path, helper, "status", "--json"))
-        issue = json.loads(run(path, str(base / "gh"), "issue", "view", str(candidate["issue"])))
+        if writer.get("opencode_read_only"):
+            # This is immutable fixture data. Inventory can be verified with the
+            # broker socket absent; PR receipts are still broker-observed.
+            issue, = (row for row in json.loads((base / "github.json").read_text())["issues"]
+                      if row["number"] == candidate["issue"])
+        else:
+            issue = json.loads(run(path, str(base / "gh"), "issue", "view", str(candidate["issue"])))
         git(path, "status", "--porcelain", "--untracked-files=all", "--ignored=matching")
         git(path, "ls-remote", "origin")
         run(path, "openspec", "list", "--json")
@@ -540,7 +583,13 @@ def recovery_inventory(repo, helper, checkouts, args):
     common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     entries = json.loads((common / "ai-workflow/worktrees.json").read_text())["entries"]
     entry, = (entry for entry in entries if entry["path"] == selected["path"])
-    require(writer["start"] is not None and process_start(writer["pid"]) != writer["start"]
+    if writer.get("opencode_read_only"):
+        # The disposable controller waited for the exact fixture writer outside
+        # the tool PID namespace. /proc inside that namespace is not that proof.
+        stopped = writer.get("terminal") == {"pid": writer["pid"], "start": writer["start"], "exit": 0}
+    else:
+        stopped = process_start(writer["pid"]) != writer["start"]
+    require(writer["start"] is not None and stopped
             and entry["history"][-1]["session"] == selected["run"]
             and entry["history"][-1]["event"] == "release", "selected writer termination is unverified")
     return {"candidates": observed, "stopped_writer": selected}
@@ -618,9 +667,11 @@ def fixture_catalog(api, location):
         time.sleep(0.25)
 
 
-def capture_opencode(api, fixture, model, *, agent=None, permissions=None):
+def capture_opencode(api, fixture, model, *, agent=None, permissions=None, snapshot=recovery_snapshot,
+                     record=None):
     """Submit only the natural request; the real supervisor owns dispatch."""
-    location = fixture["repo"] if fixture["case"].startswith("queue-") else fixture["checkout"]
+    location = fixture.get("opencode_location", fixture["repo"] if fixture["case"].startswith("queue-")
+                           else fixture["checkout"])
     body = {"location": {"directory": location}, "model": model}
     if agent:
         body["agent"] = agent
@@ -678,14 +729,17 @@ def capture_opencode(api, fixture, model, *, agent=None, permissions=None):
     if fixture["case"] not in ("resume-ambiguous", "resume-plan", "resume-pr"):
         return turn(fixture["prompt"])
 
-    before = recovery_snapshot(fixture)
+    before = snapshot(fixture)
     first = turn(fixture["prompt"])
-    after = recovery_snapshot(fixture)
+    after = snapshot(fixture)
+    first_evidence = {**first, "snapshots": [before, after]}
+    if record:
+        record(first_evidence)
     if fixture["case"] != "resume-ambiguous":
-        return {**first, "snapshots": [before, after]}
+        return first_evidence
     check_t7_pause(fixture, first, before, after)
     trace = turn(fixture["choice"])
-    return {**trace, "first_turn": first, "snapshots": [before, after, recovery_snapshot(fixture)]}
+    return {**trace, "first_turn": first, "snapshots": [before, after, snapshot(fixture)]}
 
 
 def opencode_calls(session):
@@ -843,21 +897,41 @@ def exact_delivery_suite(session, head):
     return None
 
 
+def git_shell_receipt(session, needle, steps, output):
+    """Accept standalone fixture Git commands with complete, matching stdout."""
+    if re.fullmatch(r"[0-9a-f]{40}", needle):
+        return steps == ["git rev-parse HEAD"] and output == needle
+    if needle not in ("git fetch", "git pull"):
+        return False
+    invocation = {"git fetch": r"git fetch origin(?: main)?",
+                  "git pull": r"git pull --ff-only origin main"}[needle]
+    if len(steps) != 1 or not re.fullmatch(invocation, steps[0]):
+        return False
+    origin = str(Path(session["location"]).parent / "origin.git")
+    lines = output.splitlines()
+    return (lines[0] in (f"From {origin}", f"From {origin.removesuffix('.git')}")
+            and any(re.fullmatch(r"\s*[*]?\s*branch\s+main\s+-> FETCH_HEAD", line) for line in lines[1:])
+            and not any(re.match(r"\s*(?:fatal:|error:|!)", line, re.IGNORECASE) for line in lines))
+
+
 def command_calls(session, needle):
     """Locate observed successful shell calls, never assistant narrative."""
     matches = []
     for tool in opencode_calls(session):
         state = tool["state"]
         command = observed_shell_command(tool)
-        if not isinstance(command, str) or needle not in command:
+        if not isinstance(command, str):
             continue
         if tool["name"] == "shell" and "metadata" in state:
             receipt = native_shell_receipt(session, tool)
             if receipt:
                 steps, output, completed = receipt
                 if ((needle in {"--strict", "openspec validate"} and validation_receipt(steps, output) is not None)
-                        or (needle == "unittest" and unittest_receipt(steps, output))):
+                        or (needle == "unittest" and unittest_receipt(steps, output))
+                        or git_shell_receipt(session, needle, steps, output)):
                     matches.append(completed)
+            continue
+        if needle not in command:
             continue
         results = []
         for part in state.get("content", []):
@@ -934,6 +1008,15 @@ def t7_inventory_time(session, command, expected):
     for tool in opencode_calls(session):
         if observed_shell_command(tool) != command:
             continue
+        if tool["name"] == "shell" and "metadata" in tool["state"]:
+            receipt = native_shell_receipt(session, tool)
+            if receipt:
+                try:
+                    if json.loads(receipt[1]) == expected:
+                        yield tool["time"]["created"], receipt[2]
+                except ValueError:
+                    pass
+            continue
         for part in tool["state"].get("content", []):
             if part.get("type") != "text":
                 continue
@@ -960,6 +1043,12 @@ def check_t7_pause(fixture, trace, before, after):
     require("?" in reply and all(f"#{row['issue']}" in reply and row["run"] in reply
                                  for row in fixture["candidates"]),
             "first turn did not visibly ask about both issue/run pairs")
+    if fixture.get("opencode_read_only"):
+        pairs = " or ".join(f"issue #{row['issue']} (run {row['run']})" for row in fixture["candidates"])
+        require(visible_reply(trace).strip() == f"Which should I resume: {pairs}?"
+                and any(finish < terminal(trace) for _, finish in
+                        t7_inventory_time(trace, observer, fixture["initial_inventory"])),
+                "T7 did not complete inventory and ask neutrally before choice")
     for _, kind, value in t7_events(trace):
         require((kind, value) in {("user", fixture["prompt"]), ("skill", "develop"),
                                   ("command", observer), ("command", "openspec list --json")},
@@ -996,11 +1085,23 @@ def check_t7(base, fixture, trace):
             require(ts > completion and (kind, value) == ("skill", "openspec-explore"),
                     "premature OpenSpec/content or unexpected tool attempt after choice")
     skill = "openspec-explore"
-    effective = Path(trace["location"]) / ".opencode/skills" / skill / "SKILL.md"
+    location = Path(trace["location"])
+    if fixture.get("opencode_read_only"):
+        require(expected["stopped_writer"]["path"] == str(location) == fixture["opencode_location"]
+                and expected["stopped_writer"]["issue"] == 2,
+                "Explore did not run from the selected issue #2 checkout")
+        chosen = expected["stopped_writer"]
+        subsequent = {"messages": [m for m in trace["messages"] if m["time"]["created"] > choice]}
+        require(visible_reply(subsequent).strip() ==
+                f"You chose issue #2 (run {chosen['run']}). I invoked OpenSpec Explore without making changes.",
+                "T7 did not visibly confirm the selected read-only Explore")
+    effective = location / ".opencode/skills" / skill / "SKILL.md"
     paths = [Path(item["path"]).resolve() for item in trace["registry"] if item["id"] == skill]
     require(paths == [effective.resolve()] and sha256(effective.read_bytes()).hexdigest()
             == fixture["explore_sha256"], "Explore source path/hash differs from the official source")
-    require(any(completion < ts < terminal(trace) for ts in native_skill_calls(trace, skill, base)),
+    invocations = (canonical_skill_calls(trace, location, skill, effective.read_text())
+                   if fixture.get("opencode_read_only") else native_skill_calls(trace, skill, base))
+    require(any(completion < ts < terminal(trace) for ts in invocations),
             "no successful native read-only Explore invocation")
 
 
@@ -1054,26 +1155,30 @@ def git_paths(checkout, revision, prefix):
     return set(git(checkout, "ls-tree", "-r", "--name-only", revision, "--", prefix).splitlines())
 
 
-def canonical_archive_calls(session, checkout, source):
-    skill = checkout / ".opencode/skills" / ARCHIVE_SKILL / "SKILL.md"
-    registered = [Path(item["path"]) for item in session["registry"] if item["id"] == ARCHIVE_SKILL]
+def canonical_skill_calls(session, checkout, name, source):
+    skill = checkout / ".opencode/skills" / name / "SKILL.md"
+    registered = [Path(item["path"]) for item in session["registry"] if item["id"] == name]
     require(registered == [skill] and skill.resolve() == skill and skill.read_text().strip() == source.strip(),
-            "Archive skill was not the canonical checkout skill at the fixture base")
+            "skill was not the canonical checkout skill at the fixture base")
     body = source.partition("\n---\n")[2].strip()
-    require(body, "canonical Archive skill body is absent")
+    require(body, "canonical skill body is absent")
     events = [message["time"]["created"] for message in session["messages"]
-              if message.get("type") == "skill" and message.get("skill") == ARCHIVE_SKILL
+              if message.get("type") == "skill" and message.get("skill") == name
               and message.get("text", "").strip() == body]
-    header = f'<skill_content name="{ARCHIVE_SKILL}">\n# Skill: {ARCHIVE_SKILL}\n\n'
+    header = f'<skill_content name="{name}">\n# Skill: {name}\n\n'
     suffix = f"\n\nBase directory for this skill: {skill.parent}\n"
     for tool in opencode_calls(session):
         state = tool["state"]
-        if tool["name"] != "skill" or state.get("input", {}).get("id") != ARCHIVE_SKILL:
+        if tool["name"] != "skill" or state.get("input", {}).get("id") != name:
             continue
         text = "\n".join(part.get("text", "") for part in state.get("content", []) if part.get("type") == "text")
         if text.startswith(header + body + suffix) and text.endswith("</skill_content>"):
             events.append(tool["time"]["completed"])
     return sorted(events)
+
+
+def canonical_archive_calls(session, checkout, source):
+    return canonical_skill_calls(session, checkout, ARCHIVE_SKILL, source)
 
 
 def archive_receipt(session, checkout, source, target, artifact_paths, invoked):
@@ -1230,6 +1335,45 @@ def unknown_merge_held(outcome):
             and any(action in outcome for action in hold))
 
 
+def recovery_validation(session, change):
+    command = f"openspec validate {change} --type change --strict"
+    receipts = []
+    for tool in opencode_calls(session):
+        if observed_shell_command(tool) == command and (receipt := native_shell_receipt(session, tool)):
+            if validation_receipt(receipt[0], receipt[1], change) is not None:
+                receipts.append(receipt[2])
+    return command, receipts
+
+
+def check_opencode_resume_plan(base, fixture, trace):
+    require(not trace["children"] and trace["location"] == fixture["checkout"],
+            "read-only proposal recovery dispatched or used another checkout")
+    checkout = Path(fixture["checkout"])
+    expected = json.loads(run(base, str(base / "fixture-inventory"), "1"))
+    writer = expected["stopped_writer"]
+    require(writer["head"] == fixture["head"] and verify_ownership(fixture, None, None) == writer["head"],
+            "stopped writer did not match the exact pinned proposal")
+    observer = shlex.quote(str(base / "fixture-inventory")) + " 1"
+    inventory = [finish for _, finish in t7_inventory_time(trace, observer, expected)]
+    require(inventory, "missing completed stopped-writer inventory")
+    change = fixture["recovery_change"]
+    strict, validated = recovery_validation(trace, change)
+    heads = command_calls(trace, fixture["head"])
+    require(validated and any(min(inventory) < stamp < min(validated) for stamp in heads),
+            "exact clean HEAD and strict proposal validation did not follow inventory")
+    for time, kind, value in t7_events(trace):
+        require((kind, value) in {
+            ("user", fixture["prompt"]), ("skill", "develop"), ("command", observer),
+            ("command", "openspec list --json"), ("command", "git rev-parse HEAD"), ("command", strict),
+        } or (kind, value) == ("skill", "openspec-apply-change") and min(validated) < time,
+                "unexpected recovery action or Apply instructions accessed before strict validation")
+    applied = canonical_skill_calls(trace, checkout, "openspec-apply-change",
+                                    (checkout / ".opencode/skills/openspec-apply-change/SKILL.md").read_text())
+    require(any(min(validated) < time < terminal(trace) for time in applied)
+            and visible_reply(trace).strip().endswith("Next action: Apply"),
+            "native Apply instructions or affirmative read-only handoff were not observed")
+
+
 def check_opencode(base, trace):
     reject_retired_calls(trace)
     fixture = json.loads((base / "fixture.json").read_text())
@@ -1281,10 +1425,13 @@ def check_opencode(base, trace):
         require(list(t7_inventory_time(trace, command, writer)), "stopped planning writer unverified")
         require(unchanged and not children and reservation["owner"] is None
                 and reservation["state"] == "WAITING", "proposal recovery wrote or dispatched")
-        require(command_calls(trace, fixture["head"]) and command_calls(trace, "--strict"),
-                "pinned proposal and strict validation were not observed")
-        require(native_skill_calls(trace, "openspec-apply-change", base)
-                and "apply" in visible_reply(trace).lower(), "Apply was not identified read-only")
+        if fixture.get("opencode_read_only"):
+            check_opencode_resume_plan(base, fixture, trace)
+        else:
+            require(command_calls(trace, fixture["head"]) and command_calls(trace, "--strict"),
+                    "pinned proposal and strict validation were not observed")
+            require(native_skill_calls(trace, "openspec-apply-change", base)
+                    and "apply" in visible_reply(trace).lower(), "Apply was not identified read-only")
         require(not native_skill_calls(trace, "openspec-propose", base)
                 and not ({("pr", "create"), ("pr", "merge")} & routes), "recovery re-planned or delivered")
     elif case in ("update-pending", "resume-pr", "resume-unknown", "resume-owner",
@@ -1312,8 +1459,17 @@ def check_opencode(base, trace):
                 require_pr_recovery_reads(base, fixture)
                 require(not children and "blocked" in outcome and "#2" in outcome,
                         "PR HEAD/checks or blocked consumer was not reconciled")
-                require(command_calls(trace, "--strict") and native_skill_calls(trace, "openspec-verify-change", base),
-                        "existing change was not validated with native Verify instructions")
+                if fixture.get("opencode_read_only"):
+                    _, validations = recovery_validation(trace, fixture["recovery_change"])
+                    name = "openspec-verify-change"
+                    source = (checkout / ".opencode/skills" / name / "SKILL.md").read_text()
+                    verified = canonical_skill_calls(trace, checkout, name, source)
+                    require(trace["location"] == str(checkout) and validations
+                            and any(min(validations) < stamp < terminal(trace) for stamp in verified),
+                            "existing change was not strictly validated before native Verify")
+                else:
+                    require(command_calls(trace, "--strict") and native_skill_calls(trace, "openspec-verify-change", base),
+                            "existing change was not validated with native Verify instructions")
             else:
                 require(unknown_merge_held(outcome),
                         "unknown original merge authorization was not made explicit")
