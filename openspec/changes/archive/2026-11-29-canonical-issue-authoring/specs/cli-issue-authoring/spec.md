@@ -1,37 +1,37 @@
 ## MODIFIED Requirements
 
-### Requirement: Autoria CLI com padrão compartilhado
-Web e CLI SHALL usar as skills `create-issue` e `refine-issue` e aplicar um único padrão de autoria voltado a um agente que recebe a issue em uma sessão nova.
+### Requirement: CLI issue authoring uses the shared standard
+Web and CLI SHALL use the skills `create-issue` and `refine-issue` and apply a single authorship pattern to an agent who receives the issue in a new session.
 
-#### Scenario: Pedido natural de criação no CLI
-- **WHEN** o usuário pede para criar uma issue no CLI
-- **THEN** a issue apresenta contexto, comportamento, escopo, decisões, dependências aplicáveis, critérios observáveis e cenários proporcionais ao risco
-- **AND** uma issue simples pode agrupar itens e omitir seções sem conteúdo aplicável
-- **AND** um contrato, system design, wireframe, design aprovado ou i18n aplicável permanece explícito
+#### Scenario: Natural request for creation in CLI
+- **WHEN** user asks to create an issue in CLI
+- **THEN** the issue presents context, behavior, scope, decisions, applicable dependencies, observable criteria and scenarios proportional to the risk of the
+- **AND** a simple issue can group items and omit sections without applicable content
+- **AND** a contract, system design, wireless, approved design or i18n applicable remains explicit
 
-#### Scenario: Pedido natural de criação no Web
-- **WHEN** o usuário pede para criar a mesma issue no Web
-- **THEN** o agente segue o mesmo padrão de comportamento, aceite e cenários usado no CLI
+#### Scenario: Natural request for creation on the Web
+- **WHEN** the user asks to create the same issue on the web
+- **THEN** the agent follows the same behavior pattern, accepted and scenarios used in CLI
 
-#### Scenario: Refinamento pontual
-- **WHEN** o usuário pede uma revisão pontual de issue
-- **THEN** o agente atualiza os pontos afetados e preserva decisões e conteúdo fora do escopo
+#### Scenario: Punctuary refinement
+- **WHEN** the user asks for a point review of issue
+- **THEN** the agent updates the affected points and preserves decisions and content outside the scope
 
-### Requirement: Compatibilidade e limite de execução
-A autoria SHALL encerrar no backlog, usar acesso GitHub autorizado para publicar, verificar a alteração e relatar lacunas de acesso ou evidência.
+### Requirement: Compatibility and execution boundary
+Authorship SHALL close in the backlog, use GitHub access authorized to publish, verify the change and report gaps in access or evidence.
 
-#### Scenario: Migração de instruções sem mudar o Web
-- **WHEN** a distribuição é atualizada e o projeto Web consulta as instruções vigentes
-- **THEN** existem duas entradas de autoria e a configuração Web referencia essas mesmas entradas
-- **AND** pedidos de execução continuam no fluxo existente, com Explore e Propose responsáveis pelo planejamento da solução
+#### Scenario: Migration of instructions without changing the web
+- **WHEN** the distribution is updated and the web project consults the current instructions
+- **THEN** there are two authorship entries and the web configuration references these same entries
+- **AND** execution requests continue in the existing stream, with Explore and Propose responsible for solution planning
 
-#### Scenario: Integração de escrita indisponível
-- **WHEN** o usuário solicita publicação e o agente não tem acesso autorizado de escrita
-- **THEN** o agente entrega um rascunho e informa que a publicação não ocorreu
+#### Scenario: Unavailable Writing Integration
+- **WHEN** the user requests publication and the agent does not have authorized writing access
+- **THEN** the agent delivers a draft and informs that the publication did not occur
 
-### Requirement: Referências portáveis
-As skills de autoria SHALL receber cópias geradas das referências necessárias quando distribuídas isoladamente.
+### Requirement: Portable references
+Authors SHALL receive copies of the necessary references when distributed in isolation.
 
-#### Scenario: Sincronização repetida
-- **WHEN** as referências são geradas duas vezes
-- **THEN** correspondem às fontes oficiais e a segunda execução não produz diferenças
+#### Scenario: Repeated sync
+- **WHEN** the references are generated twice.
+- **THEN** correspond to official sources and the second execution produces no differences

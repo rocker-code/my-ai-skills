@@ -1,28 +1,28 @@
 # Tasks
 
-Follow-up material R1 da mesma #77/PR81. Iniciar somente após revisão independente do novo pin e transferência para contexto Apply novo. O archive anterior e T1–T11/P1/P2 permanecem vigentes; esta lista não os substitui.
+Follow-up material R1 of the same #77/PR81. Start only after independent revision of the new pin and transfer to new Apply context. Previous archive and T1–T11/P1/P2 remain in effect; this list does not replace them.
 
-## 1. Dependência incorporada e guard semântico
+## 1. Embedded dependence and semantic guard
 
-- [x] 1.1 Incorporar em `scripts/install-global` o sdist Tomli 2.5.0 de digest exato D2, sem alterar parser upstream, com licença MIT completa legível e proveniência/manutenção offline em `scripts/vendor/TOMLI.md`; implementar carregamento autenticado/allowlist/namespace temporário privado sem import ambiente, pip ou rede; ampliar testes de distribuição para hashes dos membros/licença, corrupção, standalone sem arquivos vizinhos e limpeza dos recursos; verificar R1.4/R1.5 e documentar a dependência pt/en.
-- [x] 1.2 Substituir regex em `inspect_codex()` por leitura TOML completa e travessia tipada do subconjunto relevante, mantendo critério de conflito e config intocada; ampliar `test_global_install.py` com as quatro grafias diagnósticas, nome/path, chaves quoted/escapes e controles ausente/enabled/outra skill/comentário/string; verificar R1.1/R1.2, inclusive bytes/modos preservados, e documentar o diagnóstico sem indicar config efetiva do runtime.
-- [x] 1.3 Tratar leitura/UTF-8/TOML/schema/limites de parser inválidos como bloqueio delimitado sem valores/segredos, sem fallback textual; testar documento truncado, chaves duplicadas, tipos relevantes errados e segredo sentinela em update multiagente; verificar R1.3/R1.6 com active, seleção, links, launcher, ownership, config e auth anteriores íntegros.
-- [x] 1.4 Executar os casos de parser/guard e bootstrap real em Python 3.10 isolado, sem tomllib/tomli ambiente, e Python atual; testar shadowing por `tomli` sentinela em CWD/PYTHONPATH e OpenCode-only sem carregamento Codex; registrar versão/ambiente/resultados para R1.4, sem usar mock de versão nem instalar pacote/alterar Python do usuário.
+- [x] 1.1 Incorporate `scripts/install-global` the exact digest Tomli 2.5.0 digest D2, without altering upstream parser, with complete readable license MIT and offline provenance/maintenance on `scripts/vendor/TOMLI.md`; implement authenticated loading/allowlist/private temporary namespace without import environment, pip or network; expand distribution tests for member hashes/license, corruption, standalone without neighboring files and resource cleaning; verify R1.4/R1.5 and document the dependency en/en.
+- [x] 1.2 Replace regex in `inspect_codex()` by reading TOML complete and typed crossing of the relevant subset, maintaining conflict criterion and untouched config; enlarge `test_global_install.py` with the four diagnostic spellings, name/path, quoted/scapes keys and missing controls/enabled/other skill/comment/string; verify R1.1/R1.2, including bytes/modes preserved, and document the diagnosis without indicating effective runtime config.
+- [x] 1.3 Treat reading/UTF-8/TOML/schema/missile parser limits as delimited lock without values/secrets, without textual fallback; test truncated document, duplicate keys, relevant types wrong and sentinel secret in multiagent update; check R1.3/R1.6 with active, selection, links, launcher, ownership, config and auth previous integrity.
+- [x] 1.4 Run the cases of parser/guard and real bootstrap in Python 3.10 isolated, without tollib/tollli environment, and current Python; test shadowing by `tomli` sentinel in CWD/PYTHONPATH and OpenCode-only without Codex loading; register version/environment/results for R1.4, without using version mock or installing user Python package/change.
 
-## 2. Novo par de publicação imutável
+## 2. New pair of immutable publication
 
-- [x] 2.1 Criar novo commit A_R1 com instalador completo/licença/proveniência após correção e testes pertinentes; verificar SHA/digest dos bytes completos, igualdade offline com o sdist upstream pinado e ausência de mudança nas âncoras A/B existentes; registrar refs no handoff existente para R1.5/R1.7, sem emendar objetos.
-- [x] 2.2 Em commit posterior B_R1, fixar em `scripts/install.sh` o SHA completo e SHA-256 literal de A_R1, atualizar testes de launcher/receitas README pt/en/changelog e verificar que `update.sh` continua pelo mesmo pin; executar três seleções/fluxos públicos em fixtures descartáveis, recusa de download adulterado e payload interno divergente; verificar R1.4–R1.7 e exigência de merge commit.
+- [x] 2.1 Create new A_R1 commit with complete installer/license/provenance after correction and relevant tests; check SHA/digest of complete bytes, offline equality with the sandst upstream pinado and no change in existing A/B anchors; register refs in the existing handoff for R1.5/R1.7, without mending objects.
+- [x] 2.2 In later B_R1 commit, set to `scripts/install.sh` the complete SHA and SHA-256 literal of A_R1, update Launcher/Recipient Tests README pt/en/changelog and verify that `update.sh` continues by the same pin; perform three public selections/flows in disposable fixtures, refuse tampered download and divergent internal payload; verify R1.4–R1.7 and merge commit requirement.
 
-## 3. Verificação integrada pré-archive
+## 3. Pre-archive integrated verification
 
-- [x] 3.1 Executar grupos focados `test_global_install.py`, `test_install_launcher.py` e `test_instrumentation_distribution.py` com bytecode desabilitado e smokes nativos afetados; preencher R1.1–R1.8 com provas acessíveis/SHA/resultados e preservar T1–T11/P1/P2 sem reclassificar reprodução ou prova histórica como gate novo.
-- [x] 3.2 Invocar Verify oficial desta follow-up, tratar findings conforme política e executar `openspec validate issue-77-codex-toml-r1 --strict --no-interactive --json`; verificar coerência de parser/dependência/spec/tasks e preservar testes/revisão independente obrigatórios.
+- [x] 3.1 Run focused groups `test_global_install.py`, `test_install_launcher.py` and `test_instrumentation_distribution.py` with disabled bytecode and affected native smokes; fill R1.1–R1.8 with accessible proofs/SHA/results and preserve T1–T11/P1/P2 without reclassifying playback or historical proof as new gate.
+- [x] 3.2 Invoke official Verify of this follow-up, treat endings as policy and execute `openspec validate issue-77-codex-toml-r1 --strict --no-interactive --json`; verify parser/dependency/spec/task consistency and preserve mandatory independent testing/revision.
 
 ## Workflow follow-up
 
-- Invocar Archive oficial apenas após Apply/Verify/provas pertinentes, sincronizar deltas no mesmo PR81 e preservar íntegro `archive/2026-11-23-issue-77-native-codex/`; validar specs/archives pelos comandos efetivos.
-- Completar commits/archive/distribuição/descrição da PR existente e executar `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` no HEAD limpo final exato, com prova local acessível e ID fora do commit. Qualquer commit posterior invalida esse gate.
-- Obter revisão independente dos limites alterados no candidato final e renovar guardas vivos de HEAD/checks/aprovações. Não usar reprodução R1 nem revisão antiga para autoaprovar código novo.
-- Preservar `auto-if-green` somente para #77 e **merge commit**; verificar ancestralidade e disponibilidade pública de A_R1/B_R1 e âncoras anteriores após integração, sem squash/rebase nem update do pacote real.
-- Manter dados/arquivos ignorados, especialmente `scripts/__pycache__/install-globalcpython-314.pyc`, e reserva segura até handoff/housekeeping autorizado. Sem comentários operacionais, mudança de outras issues/worktrees ou nova infraestrutura de registros.
+- Invoke official Archive only after Apply/Verify/relevant proofs, synchronize deltas in the same PR81 and preserve integrity `archive/2026-11-23-issue-77-native-codex/`; validate specs/archives by effective commands.
+- Complete commits/archive/distribution/description of the existing PR and execute `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` in the exact HEAD clean final, with accessible local proof and ID out of the commit. Any subsequent commit invalidates this gate.
+- Get independent review of the limits changed in the final candidate and renew live guards from HEAD/checks/approvals. Do not use R1 playback or old revision to self-approve new code.
+- Preserve `auto-if-green` only for #77 and **merge commit**; verify ancestry and public availability of A_R1/B_R1 and previous anchors after integration, without squash/rebase or update of the actual package.
+- Keep data/files ignored, especially `scripts/__pycache__/install-globalcpython-314.pyc`, and reserve secure until handoff/housekeeping authorized. No operational comments, change of other issues/works or new log infrastructure.

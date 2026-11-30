@@ -1,26 +1,26 @@
 # Tasks
 
-## 1. Helper de pré-flight
+## 1. Pre-flight Helper
 
-- [x] 1.1 Criar `tests/fixtures/preflight/lock/` com `composer-match`, `composer-phpmd-mismatch` (lock `3.x-dev`, instalado `2.15.0`), `composer-not-installed`, `npm-match`, `npm-mismatch` e `none`; verificar que cada diretório contém apenas os arquivos mínimos de lock/manifesto
-- [x] 1.2 Implementar `scripts/preflight-check` (Python stdlib, 0755) com subcomando `lock`, `--root`, `--format text|json` e códigos 0/1/2 conforme `specs/preflight-check-cli`; verificar com `tests/test_preflight_check.py` (match=0, mismatch=1 com pacote/versões, not-installed=1, none=2 `unsupported`, npm match/mismatch, uso inválido=2)
-- [x] 1.3 Implementar subcomando `policy --since <rev> [--path ...]` com caminhos padrão da spec; verificar em `tests/test_preflight_check.py` com repositório git temporário (alterado=1, inalterado=0, não rastreado=1, revisão desconhecida=2)
-- [x] 1.4 Incluir `preflight-check` no laço de helpers de `scripts/sync-plugin` e documentá-lo em `README.md` e `README.en.md` (lista de scripts auxiliares e `cp`/`chmod` do passo 5) em paridade; verificar com `grep -n preflight-check README.md README.en.md scripts/sync-plugin`
+- [x] 1.1 Create `tests/fixtures/preflight/lock/` with `composer-match`, `composer-phpmd-mismatch` (lock `3.x-dev`, installed `2.15.0`), `composer-not-installed`, `npm-match`, `npm-mismatch` and `none`; verify that each directory contains only the minimum lock/manifest files
+- [x] 1.2 Implement `scripts/preflight-check` (Python stdlib, 0755) with subcommand `lock`, `--root`, `--format text|json` and codes 0/1/2 as `specs/preflight-check-cli`; check with `tests/test_preflight_check.py` (match=0. mismatch=1 with package/versions, not-installed=1, none=2 `unsupported`, npm match/mismatch, invalid use=2)
+- [x] 1.3 Implement subcommand `policy --since <rev> [--path ...]` with standard spec paths; check in `tests/test_preflight_check.py` with temporary git repository (changed=1, unchanged=0, untraced=1, unknown revision=2)
+- [x] 1.4 Include `preflight-check` in `scripts/sync-plugin` helpers loop and document it in `README.md` and `README.en.md` (list of auxiliary scripts and `cp`/`chmod` of step 5 in parity; check with `grep -n preflight-check README.md README.en.md scripts/sync-plugin`
 
-## 2. Procedimento e pontos de integração
+## 2. Procedure and integration points
 
-- [x] 2.1 Adicionar a seção `## Pre-flight for cross-cutting changes and expensive runs` em `protocol/TEST_STRATEGY.md`, entre *Plan sufficient coverage* e *Choose the proving layer*, sem alterar parágrafos existentes (D1, D2); verificar com `git diff protocol/TEST_STRATEGY.md` mostrando apenas inserção
-- [x] 2.2 Criar `tests/fixtures/preflight/planning/t1-regional-defaults.json` e `t4-docs-only.json` e `tests/test_preflight_procedure.py` (âncoras da seção para T1, T4 e critérios 2–6; referências nas skills; paridade byte a byte das cópias embarcadas e do plugin); verificar que o teste falha antes de 2.1/2.3 e passa depois
-- [x] 2.3 Inserir os pontos de integração de D5 em `skills/issue-explore`, `skills/implement-issue`, `skills/apply-issue`, `skills/pr-audit` e `skills/magento-review` (`SKILL.md`), sem nova etapa ou checkpoint; verificar com `tests/test_preflight_procedure.py`
-- [x] 2.4 Atualizar o parágrafo de cobertura proporcional em `README.md` e `README.en.md` com uma frase sobre o pré-flight, em paridade; verificar por leitura lado a lado
+- [x] 2.1 Add section `## Pre-flight for cross-cutting changes and expensive runs` in `protocol/TEST_STRATEGY.md`, between *Plan sufficient cover* and *Chouse the providing layer*, without changing existing paragraphs (D1, D2); check with `git diff protocol/TEST_STRATEGY.md` showing only insert
+- [x] 2.2 Create `tests/fixtures/preflight/planning/t1-regional-defaults.json` and `t4-docs-only.json` and `tests/test_preflight_procedure.py` (anchors of the section for T1, T4 and criteria 2–6; references in the skills; byte to byte parity of the embedded copies and plugin); check that the test fails before 2.1/2.3 and passes after
+- [x] 2.3 Insert D5 integration points into `skills/issue-explore`, `skills/implement-issue`, `skills/apply-issue`, `skills/pr-audit` and `skills/magento-review` (`SKILL.md`), without new step or checkpoint; check with `tests/test_preflight_procedure.py`
+- [x] 2.4 Updating the proportional coverage paragraph in `README.md` and `README.en.md` with a sentence on the pre-flight, in parity; check by side-by-side reading
 
-## 3. Distribuição e verificação final
+## 3. Distribution and final verification
 
-- [x] 3.1 Executar `scripts/sync-plugin` e verificar que só mudaram as cópias esperadas (`git status --short` restrito aos arquivos listados em design.md *Arquivos esperados*) e que uma segunda execução não gera diff
-- [x] 3.2 Executar `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` (suite completa, incluindo `test_workflow_metrics`) e registrar PASS/FAIL com contagem
-- [x] 3.3 Executar `openspec validate issue-33-config-impact-preflight --strict` e conferir a matriz requisito→código→teste de design.md contra o diff final
+- [x] 3.1 Run `scripts/sync-plugin` and verify that only the expected copies have changed (`git status --short` restricted to the files listed in design.md *Expected Files*) and that a second execution does not generate diff
+- [x] 3.2 Run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` (full suite including `test_workflow_metrics`) and register PASS/FAIL with count
+- [x] 3.3 Run `openspec validate issue-33-config-impact-preflight --strict` and check the required matrix→code→design test.md against the final diff
 
 ## Workflow follow-up
 
-- Arquivar a change no branch da issue (`openspec archive`), sincronizando `openspec/specs/validation-preflight` e `openspec/specs/preflight-check-cli`, e inspecionar archive + specs vivas no mesmo PR.
-- Rebase sobre irmãs já mergeadas (#31, #34, #35, #32) antes do PR; regenerar cópias com `scripts/sync-plugin` em vez de editar cópias manualmente.
+- File the change in the issue branch (`openspec archive`), syncing `openspec/specs/validation-preflight` and `openspec/specs/preflight-check-cli`, and inspecting archive + live specs in the same PR.
+- Rebase on already merged sisters (#31, #34, #35, #32) before PR; regenerate copies with `scripts/sync-plugin` instead of manually editing copies.

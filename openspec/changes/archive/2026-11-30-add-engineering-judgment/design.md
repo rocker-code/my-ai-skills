@@ -2,9 +2,9 @@
 
 ## Context
 
-A sessão de implementação recebe a proposta validada, mas pode encontrar novos cenários ao ler o código.
+The implementation session receives the validated proposal, but you can find new scenarios when reading the code.
 
 ## Decisions
 
-- A sessão supervisora instrui a sessão de entrega a carregar `engineering-judgment` antes do Apply. A skill guia decisões durante a implementação e usa o handoff existente para evoluções justificadas.
-- O instalador atual descobre a skill pelo diretório `skills/`. O catálogo documentado e os fixtures incluem a nova entrada.
+- The supervisory session instructs the delivery session to load `engineering-judgment` before Apply. The skill guides decisions during implementation and uses the existing handoff for justified evolutions.
+- The current installer discovers the skill through the `skills/` directory. The documented catalog and fixtures include the new entry.

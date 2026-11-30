@@ -1,30 +1,30 @@
 # Tasks
 
-## 1. Retenção e evidência durante o trabalho
+## 1. Retention and evidence during work
 
-- [x] 1.1 Explicitar em `protocol/WORKTREES.md` o vínculo entre worktree, seleção M2T, handoff existente e revalidação no código atual sem criar registry paralelo; verificar T1–T3 com inspeção da fonte e fixture/teste documental focado.
-- [x] 1.2 Alinhar `skills/implement-issue`, `apply-issue` e `resume-workflow` à retenção entre sessões, separação de posse do checkout/lock M2T e leitura de saída resumida/log pertinente; verificar T1–T3 e T7 por teste documental ou simulação de handoff sem rodar Docker.
+- [x] 1.1 Explain in `protocol/WORKTREES.md` the link between worktree, M2T selection, existing handoff and revalidation in the current code without creating parallel registry; verify T1–T3 with source inspection and fixture/focused document testing.
+- [x] 1.2 Align `skills/implement-issue`, `apply-issue` and `resume-workflow` to the retention between sessions, separation of the checkout/lock M2T and relevant summary output reading/log; verify T1–T3 and T7 by documentary test or handoff simulation without running Docker.
 
-## 2. Closeout seguro e escopos reais
+## 2. Secure Closeout and Real Scopes
 
-- [x] 2.1 Estender `protocol/WORKTREES.md` com gate de merge/kaizen/dono/liveness/evidência, ordem M2T antes de remoção Git, comandos públicos com path e escopos/tokens próprios, retenção em erro e cache/instâncias alheias intactos; verificar T4–T6 em fixtures de elegibilidade, falha/lock 73 e múltiplas seleções.
-- [x] 2.2 Conciliar `skills/milestone-orchestrator`, `github-resolution`, `prepare-pr` e `post-pr-audit` apenas onde aplicável ao closeout existente, sem mudar política de merge; verificar T3–T6 em inspeção de rotas e testes/fixtures focados, com resultado compacto por seleção removida/retida.
+- [x] 2.1 Extender `protocol/WORKTREES.md` with merge/kaizen/owner/liveness/evidence gate, M2T order before Git removal, public commands with path and scopes/tokens of their own, retention in error and cache/instances of others intact; check T4–T6 in eligibility fixtures, failure/lock 73 and multiple selections.
+- [x] 2.2 Conciliar `skills/milestone-orchestrator`, `github-resolution`, `prepare-pr` and `post-pr-audit` only where applicable to the existing closeout, without changing merge policy; check T3–T6 in route inspection and focused tests/fixtures, with compact result by selected removed/retained.
 
-## 3. Distribuição e prova cruzada
+## 3. Distribution and Cross Proof
 
-- [x] 3.1 Rodar `scripts/sync-skill-references`, inspecionar diff das referências geradas e atualizar README pt-BR/en apenas se documentarem o fluxo tocado; verificar sincronização e que não há obrigação de `down`/`reset` por comando nas instruções do pacote, nem comando OpenSpec 1.x fabricado.
-- [x] 3.2 Registrar no handoff da entrega o contrato efetivo para adoção posterior em Rancho #457, sem editar repos externos; verificar mapeamento T1–T7 para os merges M2T `04f0272` e my-ai-skills `02194d7`, inclusive ausência de path de log obrigatório em sucesso de test/graphql.
-- [x] 3.3 Executar testes focados existentes/ajustados da documentação/distribuição e `openspec validate issue-70-m2t-worktree-retention --strict --json`; verificar que T1–T7 estão cobertos sem model smoke, Docker, alteração de M2T ou bug separado `workflow-report`/`gh`.
+- [x] 3.1 Rotate `scripts/sync-skill-references`, inspect diff of the generated references and update README pt-BR/en only if they document the played flow; check synchronization and that there is no command requirement of `down`/`reset` in the package instructions, nor OpenSpec 1.x command manufactured.
+- [x] 3.2 Register in the handoff of the delivery the effective contract for later adoption in Rancho #457, without editing external repos; check T1–T7 mapping for M2T merges `04f0272` and my-ai-skills `02194d7`, including absence of mandatory log path in test/graphql success.
+- [x] 3.3 Run existing/adjusted focused tests of documentation/distribution and `openspec validate issue-70-m2t-worktree-retention --strict --json`; verify that T1–T7 are covered without model smoke, Docker, M2T change or separate bug `workflow-report`/`gh`.
 
-## Handoff de contrato ao consumidor Rancho #457
+## Handoff consumer contract Rancho #457
 
-- Base do consumidor: my-ai-skills `02194d7aaa343a481e5bff47ababfc3c669fedc1` (reserva global e `WORKTREES`). Produtor: M2T `04f027277e127890beb4058817b6d0634ce67645` (CLI, resumos e logs); não se presume `db:sql` nem unificação de instâncias.
-- T1–T3: invocar `m2t test`/`graphql` no mesmo checkout conforme seleção atual, registrar no handoff as instâncias comprovadas e preservar entre comandos/sessões/PR; confirmar posse de escrita na reserva e prova de testes no código corrente, nunca pelo lock/status M2T. Retirar a regra Rancho de `down` ao fim de cada execução somente na issue consumidora.
-- T4–T6: após merge/kaizen e gate de elegibilidade, conferir liveness e posse externa; com checkout ainda existente, `m2t --worktree <path> down` para integração e `m2t --worktree <path> down --scope graphql --sandbox-id <token-exato>` para **cada** token próprio. Falha ou `--no-wait` 73 retém checkout e referência; não fazer gc global, não inferir tokens alheios nem remover cache vendor compartilhado.
-- T7: `unit`/`exec` possuem recibos/logs privados em `m2t/executions` e cleanup efêmero interno, independentes da retenção de integração/GraphQL; `test`/`graphql` possuem run ID consultável em `m2t runs show <id> --json` e log privado em `m2t/runs`, mas sucesso resumido **não exige** caminho do log na saída. Investigar somente trechos relevantes do log em falha; recibo/ID/status não prova aprovação.
-- Prova do consumidor nesta entrega: inspeção do contrato público M2T no merge, testes documentais T1–T7 em `tests/test_m2t_worktree_guidance.py`, referências sincronizadas e suíte Python local. Sem execução M2T/Docker, edição do produtor, Rancho ou plano #61.
+- Consumer base: my-ai-skills `02194d7aaa343a481e5bff47ababfc3c669fedc1` (global reserve and `WORKTREES`). Producer: M2T `04f027277e127890beb4058817b6d0634ce67645` (CLI, summaries and logs); no `db:sql` is presumed nor unifying instances.
+- T1–T3: invoke `m2t test`/`graphql` in the same checkout as current selection, register in the handoff the proven instances and preserve between commands/sessions/PR; confirm possession of writing in the reserve and test proof in the current code, never by lock/status M2T. Remove the Ranch rule from `down` at the end of each execution only in consumer issue.
+- T4–T6: after merge/kaizen and eligibility gate, check liveness and external possession; with still existing checkout, `m2t --worktree <path> down` for integration and `m2t --worktree <path> down --scope graphql --sandbox-id <token-exato>` for **each** token itself. Failed or `--no-wait` 73 retains checkout and reference; do not do global gc, do not infer tokens from others or remove shared vendor cache.
+- T7: `unit`/`exec` have private receipts/logs in `m2t/executions` and internal ephemeral cleanup, independent of integration retention/GraphQL; `test`/`graphql` have run ID consultable in `m2t runs show <id> --json` and private log in `m2t/runs`, but summary success **does not require** log path on exit. Investigate only relevant chunks of log in failure; receipt/ID/status does not prove approval.
+- Consumer proof in this delivery: public contract inspection M2T in the merge, documentary tests T1–T7 in `tests/test_m2t_worktree_guidance.py`, synchronized references and local Python suite. No execution M2T/Docker, producer edition, Ranch or plan #61.
 
 ## Workflow follow-up
 
-- Após Apply, testes e verificação das tarefas, arquivar/sincronizar a spec na mesma branch e incluir artefatos arquivados e spec viva na PR.
-- Após todas as edições e commit final, registrar a suíte obrigatória `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` no HEAD limpo; rerodar se houver novo commit.
+- After Apply, tests and verification of tasks, archive/sync the spec in the same branch and include archived artifacts and live spec in PR.
+- After all editions and final commit, register the mandatory suite `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests` in HEAD clean; reroute if there is new commit.

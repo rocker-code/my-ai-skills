@@ -4,118 +4,118 @@
 
 Base: `main` @ `5825a9c`. Auditoria: https://github.com/rocker-code/my-ai-skills/issues/32#issuecomment-6621679619.
 
-- `scripts/workflow-event` grava/atualiza um comentário oculto por issue/run (`schema_version: 1`), com `at = iso_time()` do escritor em todo evento; `--evidence` aceita apenas URL GitHub/SHA; motivos de espera fixos em `REASONS`.
-- `scripts/workflow_metrics.py::summarize_run` ordena eventos por `at`, emparelha início/fim por `(stage, worker)` e fecha intervalos abertos em `as_of`; hoje um `stage-end` tardio estende até o fim até mesmo um intervalo cujo runtime terminou antes. Ignora tipos de evento desconhecidos; `parse_run_comment` aceita somente `schema_version == 1`.
+- `scripts/workflow-event` records/updates a hidden comment by issue/run (`schema_version: 1`), with `at = iso_time()` of the writer in every event; `--evidence` accepts only URL GitHub/SHA; fixed waiting grounds in `REASONS`.
+- `scripts/workflow_metrics.py::summarize_run` orders events by `at`, pairs start/end by `(stage, worker)` and closes open intervals in `as_of`; today a late `stage-end` extends to the end even an interval whose runtime ended before. Ignores unknown event types; `parse_run_comment` accepts only `schema_version == 1`.
 - `scripts/workflow-report` consome `summarize_run` e gera Markdown/JSON/CSV; `skills/milestone-progress` usa o JSON.
-- `skills/milestone-orchestrator/SKILL.md` define o orquestrador como escritor único; workers devolvem timestamps, mas o CLI não os aceita.
-- `scripts/sync-plugin` já distribui os três scripts e empacota `protocol/AI_WORKFLOW.md`; não precisa mudar (nenhum helper novo).
-- Pré-requisitos mergeados antes do Apply (ordem #35 → #31 → #32): #35 adiciona `sys.dont_write_bytecode = True` nos helpers; #31 define a allowlist de `--evidence` (URL GitHub, SHA ou `^evidence:ev-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$`), o comando `workflow-evidence` (`record`/`verify`) e o teste `test_event_accepts_evidence_reference_and_rejects_path`, deixando `workflow_metrics.py` inalterado.
-- `ci_api`/`ci_run` designam uma fonte/execução genérica **quando existir**; não há `.github/` nem gate de CI hospedado configurado nesta base. Esta proposta não cria um.
+- `skills/milestone-orchestrator/SKILL.md` defines the orchestrator as a unique writer; workers return timestamps, but CLI does not accept them.
+- `scripts/sync-plugin` already distributes the three scripts and package `protocol/AI_WORKFLOW.md`; no need to change (no new helper).
+- Melted prerequisites before the Apply (order #35 → #31 → #32): #35 adds `sys.dont_write_bytecode = True` to the helpers; #31 defines the allowlist of `--evidence` (URL GitHub, SHA or `^evidence:ev-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$`), the command `workflow-evidence` (`record`/`verify`) and the test `test_event_accepts_evidence_reference_and_rejects_path`, leaving `workflow_metrics.py` unchanged.
+- `ci_api`/`ci_run` designate a generic source/execution **when there is**; there is no `.github/` or CI gate hosted configured on this basis. This proposal does not create one.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Representar observações de execução com fonte, horário e correlação, e derivar delas um estado verificado honesto.
-- Manter o registro único por issue/run, aditivo em `schema_version: 1`.
-- Expor um resumo de progresso pequeno no relatório existente.
+- Represent execution observations with source, time and correlation, and derive from them an honest verified state.
+- Keep the record unique by issue/run, additive in `schema_version: 1`.
+- Expose a short progress summary in the existing report.
 
 **Non-Goals:**
-- Consultar o runtime ativamente a partir dos scripts (cada executor tem APIs diferentes; o executor observa e registra).
-- Adaptador M2T (CONTRACT_BLOCKED em M2T #12), notificação para celular, registro de evidência/transporte de provas (#31), reserva de checkout (#35).
-- Alterar o CSV do relatório ou `scripts/workflow-status`.
+- See runtime actively from scripts (each executable has different APIs; the executable observes and records).
+- M2T Adapter (CONTRACT_BLOCKED in M2T #12), mobile notification, evidence record/test transport (#31), checkout reserve (#35).
+- Change CSV of the report or `scripts/workflow-status`.
 
 ## Decisions
 
-### D1 — Extensão aditiva em `schema_version: 1`
-Novo tipo de evento `state_observed`, `stage_started` existente para despacho assíncrono, e campos opcionais (`dispatch`, `execution`, `observed_at`, `recorded_at`, `next`, `last_seen_at`). `summarize_run` atual ignora tipos desconhecidos e campos extras, então cópias distribuídas antigas continuam lendo registros novos (com métricas antigas). Alternativa rejeitada: `schema_version: 2` — `parse_run_comment` antigo rejeitaria os registros e cópias já instaladas em outros repositórios deixariam de ler o histórico.
+### D1 — Additive extension on `schema_version: 1`
+New type of event `state_observed`, existing `stage_started` for asynchronous dispatch, and optional fields (`dispatch`, `execution`, `observed_at`, `recorded_at`, `next`, `last_seen_at`. `summarize_run` currently ignores unknown types and extra fields, so old distributed copies continue reading new records (with old metrics).Rejected alternative: `schema_version: 2` — `parse_run_comment` would reject the records and copies already installed in other repositories would stop reading the history.
 
-### D2 — Novos subcomandos de `workflow-event`
-- `dispatch --stage S --worker-id W [--execution-kind K --execution-id ID] [--observed-at T]`: grava `type: stage_started`, `dispatch: "async"` e `execution`. Reutilizar `stage_started` mantém a legibilidade por leitores antigos; o término continua sendo `stage-end` do mesmo `(stage, worker)` e, para abertura tipada, da mesma execução. Worker padrão `orchestrator` é recusado para `dispatch` (despacho é sempre para outro worker).
-- `observe --stage S --state running|completed|failed|interrupted|unknown --source SRC [--worker-id W] [--execution-kind K --execution-id ID] [--exit-code N] [--report present|absent|unknown] [--log-ref REF] [--evidence REF] [--observed-at T] [--next TEXT]`: grava `type: state_observed`. `--evidence` reutiliza o argumento existente com a allowlist de #31, sem ampliação.
-- `stage-end`, `wait-end`, `wait-start` e `stage-start` aceitam opcionalmente `--observed-at`, `--source`, `--execution-*` e `--next`.
-- Para intervalo iniciado com `execution {kind, id}`, `stage-end` deve repetir ambos os campos; um término sem execução só pode fechar início sem execução. Reutilizar o mesmo `(stage, worker)` em novo despacho/abertura exige identificador de execução distinto para cada execução tipada do run. CLI recusa `stage-end` de execução divergente em vez de fechar outra execução; chamadas legadas sem execução continuam emparelhadas por `(stage, worker)`.
-- Fontes: confirmatórias `runtime_event`, `runtime_query`, `ci_api`, `process_exit`, `test_report`; insuficientes `agent_prose`, `container_state`. O registro guarda `confirming: true|false` calculado no escritor (o leitor recalcula a partir da fonte para não confiar em campo editável).
-- Tipos de execução: `worker`, `process`, `job`, `test_run`, `ci_run`. Identificador com `SAFE_ID` existente.
+### D2 — New `workflow-event` subcommands
+- `dispatch --stage S --worker-id W [--execution-kind K --execution-id ID] [--observed-at T]`: records `type: stage_started`, `dispatch: "async"` and `execution`. Reuse `stage_started` maintains readability by old readers; the end remains `stage-end` of the same `(stage, worker)` and, for typed opening, of the same execution. Standard worker `orchestrator` is refused to `dispatch` (dispatch is always for another worker).
+- `observe --stage S --state running|completed|failed|interrupted|unknown --source SRC [--worker-id W] [--execution-kind K --execution-id ID] [--exit-code N] [--report present|absent|unknown] [--log-ref REF] [--evidence REF] [--observed-at T] [--next TEXT]`: record `type: state_observed`. `--evidence` reuses the existing argument with the #31 allowlist, without magnification.
+- `stage-end`, `wait-end`, `wait-start` and `stage-start` accept optionally `--observed-at`, `--source`, `--execution-*` and `--next`.
+- For interval started with `execution {kind, id}`, `stage-end` must repeat both fields; a non-execution end can only close start without execution. Reuse the same `(stage, worker)` in new order/opening requires distinct execution identifier for each typed run execution. CLI refusal `stage-end` of divergent execution instead of closing another execution; unexecised legacy calls remain paired by `(stage, worker)`.
+- Sources: confirmatory `runtime_event`, `runtime_query`, `ci_api`, `process_exit`, `test_report`; insufficient `agent_prose`, `container_state`. The record keeps `confirming: true|false` calculated in the writer (the reader recalculates from the source not to trust in editable field).
+- Types of execution: `worker`, `process`, `job`, `test_run`, `ci_run`. Identifier with `SAFE_ID` existing.
 - `REASONS` += `tests`, `environment`.
-- `--next`: até 160 caracteres, uma linha, sem caracteres de controle. Alternativa rejeitada: derivar o próximo passo automaticamente — só é possível para poucos estados e esconderia a intenção do orquestrador.
+- `--next`: up to 160 characters, a line, no control characters. Rejected alternative: derive the next step automatically — it is only possible for a few states and hide the orchestrator's intention.
 
-### D3 — Horário efetivo vs. horário de gravação
-Com `--observed-at`, o evento recebe `at = observed_at` (horário efetivo usado pelas métricas) e `recorded_at = agora`. Sem ele, `at = recorded_at = agora` (comportamento atual). Validação: formato ISO-8601 com `Z`/offset, `observed_at <= agora + 120 s`, `observed_at >= created_at` do run; observações e término de etapa vinculados a um despacho/abertura não podem preceder o início correspondente. A ordenação existente por `at` então mantém a causalidade dispatch → término.
+### D3 — Effective hours vs. recording hours
+With `--observed-at`, the event receives `at = observed_at` (effective time used by the metrics) and `recorded_at = agora`. Without it, `at = recorded_at = agora` (current behavior). Validation: format ISO-8601 with `Z`/offset, `observed_at <= agora + 120 s`, `observed_at >= created_at` of the run; observations and end of stage linked to an dispatch/opening cannot precede the corresponding beginning. The existing ordering by `at` then maintains causality dispatch → termination.
 
-### D4 — Estado verificado em `workflow_metrics.py`
-Função nova (ex.: `verified_state(record, as_of)`) chamada por `summarize_run`, que acrescenta campos sem alterar os existentes quando não há observações:
-- Cada `stage_started`/`dispatch` cria uma **incarnação** de intervalo identificada pelo próprio evento de abertura (posição estável no registro); armazena a execução tipada quando houver. Um `stage-end` com execução fecha apenas a incarnação com o mesmo `(stage, worker, kind, id)`; sem execução, fecha somente abertura sem execução. Para registros legados inteiramente sem execução, preservar o emparelhamento FIFO existente.
-- Uma `state_observed` confirmatória só altera a incarnação da mesma etapa/worker **e da mesma execução**: se a abertura é tipada, exigir igualdade exata de `kind` e `id` (ausência de ID não é curinga); se a abertura não tem execução, só observação sem execução se associa. Desempatar reincarnações sem ID pelo `observed_at`/`at` efetivo dentro da janela da abertura: de sua abertura até seu fechamento, e nunca após a próxima abertura do mesmo par; se houver sobreposição ou ambiguidade, não atribuir a nenhuma. ID tipado é único por `(stage, worker)` no run, inclusive após fechamento. Callback atrasado da execução A pode ser registrado após o início de B e associado retrospectivamente a A quando seu horário efetivo pertence à janela de A; ID divergente, horário fora da janela ou correspondência ambígua permanecem observações históricas não correlacionadas e não alteram atividade, `incomplete_evidence`, `last_confirmed` nem `verified_at` de B. O escritor recusa término tipado sem correspondência e reutilização do mesmo ID, mas não descarta observações tardias válidas de A.
-- Por incarnação aberta: observação confirmatória correlacionada mais recente após o início. `running` → `working`; `completed|failed|interrupted|unknown` → `needs_reconciliation` com o estado observado. A primeira observação terminal confirmatória da incarnação limita o trabalho definitivamente: `effective_work_end = min(stage_end_at se fechado, as_of se aberto, terminal_observed_at)`, sempre não anterior à abertura; uma observação posterior `running` não reativa a mesma incarnação sem novo início. Para intervalo fechado, `stage_end_at` continua sendo o horário administrativo de fechamento para `elapsed_seconds` (tempo de parede), mas `recorded_work_seconds` e sobreposição de esperas usam somente `[start, effective_work_end]`: callback às 10:30 e `stage-end` às 10:40 ⇒ 30 minutos de trabalho desde 10:00, não 40; o tempo de parede pode ser 40. Para intervalo aberto sem terminal, fim de trabalho é `as_of`. Sem observação confirmatória mas com sinal insuficiente → `unconfirmed` (trabalho medido até fim do intervalo, rotulado). Sem nenhuma observação correlacionada → `unobserved` (métricas legadas exatas).
-- Estado da issue (`activity_state`): espera aberta → `waiting:<reason>`; senão reconciliação pendente → `unknown`/`interrupted`/`needs_reconciliation`; senão `working`/`unconfirmed`/`unobserved`; run finalizado → `completed`/`failed`.
-- `incomplete_evidence`: execuções `test_run` sem observação confirmatória terminal, ou terminal com `report` `absent|unknown`.
-- `status_summary`: `current_stage`, `activity_state`, `last_confirmed` (`state`, `source`, `execution`, `log_ref`, `evidence`, `at`), `blocker` (espera aberta, reconciliação pendente ou `null`), `next_action` (último `next` pertinente), `verified_at` (maior `last_seen_at`/`at` confirmatório). Para etapa/worker corrente, `last_confirmed`, `verified_at` e `next_action` derivados de observação consideram só a incarnação corrente; callback tardio de A não se apresenta como prova ou próximo passo de B. Se não há intervalo corrente, o histórico ainda pode mostrar a última confirmação com sua execução identificada.
-- Semântica de prova: `last_confirmed`, `state` e `--report` são fatos de observação de runtime, não veredito. O veredito de prova é `workflow-evidence verify` (#31). Para `test_run`, o resumo mostra `evidence: evidence:<id>` quando vinculado (via `--evidence`) ou `evidence: "não verificada"`; nem `--report present` nem o mero vínculo `evidence:` autorizam rótulo de verificada/aprovada. `verified_at` significa "estado observado em", não "prova verificada".
-Escolha de cortar o trabalho de intervalos abertos e fechados na observação terminal da própria incarnação: evita atividade fantasma e duração inflada por fechamento tardio, mantendo o legado intacto porque a regra só se aplica quando há observação correlacionada.
+### D4 — State verified on `workflow_metrics.py`
+New function (e.g. `verified_state(record, as_of)`) called by `summarize_run`, which adds fields without changing existing ones when there are no observations:
+- Each `stage_started`/`dispatch` creates an **incarnation** of interval identified by the opening event itself (stable position in the record); stores the typed execution when there is. A `stage-end` with execution closes only the incarnation with the same `(stage, worker, kind, id)`; without execution, closes only opening without execution. For legacy records entirely without execution, preserve the existing pairing FIFO.
+- A confirmatory `state_observed` changes only the instance for the same stage and worker **and the same execution**. If the opening has a typed execution, require an exact match for `kind` and `id`. A missing ID is not a wildcard. An opening without an execution matches only observations without an execution. Distinguish instances without IDs by effective `observed_at`/`at` within the interval from opening to closure, never after the next opening of the same pair. Do not assign an observation if intervals overlap or matching is ambiguous. A typed ID is unique per `(stage, worker)` in the run, even after closure. A delayed callback for execution A can be recorded after B starts and still assigned to A if its effective time falls within A's window. A different ID, an out-of-window timestamp, or an ambiguous match remains an uncorrelated historical observation and does not change B's activity, `incomplete_evidence`, `last_confirmed`, or `verified_at`. The writer rejects a typed termination without a match and reuse of an ID, while retaining valid late observations from A.
+- By open incarnation: confirmatory observation most recently correlated after the beginning. `running` → `working`; `completed|failed|interrupted|unknown` → `needs_reconciliation` with the observed state. The first confirmatory terminal observation of the incarnation definitely limits the work: `effective_work_end = min(stage_end_at se fechado, as_of se aberto, terminal_observed_at)`, always not prior to the opening; a later observation `running` does not reactivate the same incarnation without new beginning. For closed interval, `stage_end_at` remains the administrative closing time for `elapsed_seconds` (wall time), but `recorded_work_seconds` and overlay of waits use only `[start, effective_work_end]`: callback to 10:30 and `stage-end` to 10:40 . . . . 30 minutes of work since 10:00, not 40; the wall time can be 40. For open interval without terminal, end of work is `as_of`. No confirmatory observation but with insufficient signal → `unconfirmed` (measured to the end of the interval, labeled). No correlated observation → `unobserved` (exact metrics).
+- Status of issue (`activity_state`): open wait → `waiting:<reason>`; otherwise pending reconciliation → `unknown`/`interrupted`/`needs_reconciliation`; otherwise `working`/`unconfirmed`/`unobserved`; finished run → `completed`/`failed`.
+- `incomplete_evidence`: executions `test_run` without confirmatory observation terminal, or terminal with `report` `absent|unknown`.
+- `status_summary`: `current_stage`, `activity_state`, `last_confirmed` (`state`, `source`, `execution`, `log_ref`, `evidence`, `at`, `blocker` (expects open, pending reconciliation or `null`), `next_action` (last `next` pertinent), `verified_at` (largest `last_seen_at`/`at` confirmatory).For current step/worker, `last_confirmed`, `verified_at` and `next_action` observed derivatives consider only current incarnation; late callback of A is not presented as proof or next step of B. If there is no current interval, the history can still show the last confirmation with its identified execution.
+- Test semantics: `last_confirmed`, `state` and `--report` are facts of observation of runtime, not verdict. The verdict of proof is `workflow-evidence verify` (#31). For `test_run`, the summary shows `evidence: evidence:<id>` when bound (via `--evidence`) or `evidence: "não verificada"`; neither `--report present` nor the mere link `evidence:` authorize the verified/approved label. `verified_at` means "state observed in", not "verified proof".
+Choosing to cut the work from open and closed intervals in the terminal observation of the incarnation itself: avoid phantom activity and duration inflated by late closure, keeping the legacy intact because the rule only applies when there is correlated observation.
 
-### D5 — Registro finalizado e separação por issue
-`workflow-event` recusa `stage-start`, `dispatch` e `wait-start` quando o registro já tem `run_finished`; `observe`, `stage-end`, `wait-end` e `rework` continuam permitidos (fechamento tardio e reconciliação). Isso protege contra gravar a issue B no registro de A. Separação de métricas já é estrutural (um comentário por issue); o teste T4 a comprova.
+### D5 — Finalized registration and separation by issue
+`workflow-event` refusal `stage-start`, `dispatch` and `wait-start` when the record already has `run_finished`; `observe`, `stage-end`, `wait-end` and `rework` remain allowed (late closing and reconciliation). This protects against recording the issue B in the record of A. Separation of metrics is already structural (a comment by issue); the T4 test proves it.
 
-### D6 — Deduplicação de observação
-Se a última `state_observed` da mesma execução **na mesma incarnação** (ou do mesmo `(stage, worker)` sem execução na mesma incarnação não ambígua) repetir **todos** os fatos (`state`, `source`, `exit_code`, `report`, `log_ref`, `evidence`, `next`), o escritor só atualiza `last_seen_at` dessa observação e imprime `"deduplicated": true`. Nunca deduplicar entre incarnações nem deslocar o `at` terminal usado para cortar o trabalho por atualizar `last_seen_at`. Novas provas ou mudança de resultado geram evento novo, nunca são descartadas por deduplicação. Limita o tamanho do comentário (limite GitHub ~65 536 caracteres) e torna polling repetido inócuo; a regra de preferir callbacks fica na skill.
+### D6 — Observation deduplication
+If the latest `state_observed` of the same execution **in the same instance**, or the same `(stage, worker)` without an execution in the same unambiguous instance, repeats **all** facts (`state`, `source`, `exit_code`, `report`, `log_ref`, `evidence`, `next`), the writer updates only that observation’s `last_seen_at` and prints `"deduplicated": true`. Never deduplicate across instances or move the terminal `at` that ends the work interval when updating `last_seen_at`. New evidence or a changed result creates a new event and is never discarded by deduplication. This limits comment size (the GitHub limit is about 65 536 characters) and makes repeated polling harmless. The skill retains the rule to prefer callbacks.
 
-### D7 — Referências de log
-`--log-ref` aceita: (a) URL HTTPS analisada como URL (host exato `github.com`, sem userinfo, porta, query ou fragment, caminho não vazio restrito a `[A-Za-z0-9._/-]`, sem `@`, `//` nem segmento `..`; recusar escapes percentuais para não ocultar credenciais ou consultas); (b) SHA 7–64 hex; (c) referência tipada `^(?!(?:https?|file):)[a-z][a-z0-9-]{1,30}:(?!.*//)[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$` — sem `@`, `//`, espaço, `?`, `=`, `&`, `#`, e sem os esquemas `http`/`https`/`file`, de modo que URLs só entram pelo ramo GitHub. Usar `fullmatch` e limitar o comprimento também no ramo URL. Casos negativos obrigatórios: `https://user:pass@example.com/x`, `http://evil.example/x`, `https://github.com/o/r?token=secret`, `https://github.com/o/r#fragment`, `https://github.com/user:pass@evil.example/x`, `runtime:a b`, `runtime:x?token=1`. A skill documenta que referências não podem conter credenciais. Caminhos locais absolutos não são prova portátil (transporte é escopo de #31).
-`--evidence` não é alterado: continua com a allowlist de #31 (R4). Se o Apply mover validadores para `workflow_metrics.py`, o padrão de #31 mantém a mesma semântica e `test_event_accepts_evidence_reference_and_rejects_path` continua passando sem alteração.
+### D7 — Log references
+`--log-ref` accepted: (a) URL HTTPS analyzed as URL (exact host) `github.com`, without userinfo, port, Query or fragment, non empty path restricted to `[A-Za-z0-9._/-]`, excluding `@`, `//`, and any `..` segment; refuse percent escapes not to hide credentials or queries; (b) SHA 7–64 hex; (c) typed reference `^(?!(?:https?|file):)[a-z][a-z0-9-]{1,30}:(?!.*//)[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$` — without `@`, `//`, space, `?`, `=`, `&`, `#`, and without the schemes `http`/`https`/`file`, so URLs only enter the GitHub branch. Use `fullmatch` and limit the length also in the branch URL. Required negative cases: `https://user:pass@example.com/x`, `http://evil.example/x`, `https://github.com/o/r?token=secret`, `https://github.com/o/r#fragment`, `https://github.com/user:pass@evil.example/x`, `runtime:a b`, `runtime:x?token=1`. The skill documents that references cannot contain credentials. Absolute local paths are not portable proof (transport is scope of #31).
+`--evidence` is not changed: continues with the #31 (R4) allowlist. If Apply moves validators to `workflow_metrics.py`, the #31 pattern maintains the same semantics and `test_event_accepts_evidence_reference_and_rejects_path` continues to pass without change.
 
-### D8 — Composição com #31 (R3)
-- #32 é dono de `execution {kind, id}` nos eventos do registro de run e MUST NOT estender ou modificar o manifest de #31 nem seu `correlation {run_id, issue_url, stage, worker_id}`.
-- Vínculo registro de run → evidência: `--evidence evidence:<evidence_id>` existente em `observe`/`stage-end`.
-- Execução local registrada por `workflow-evidence`: `--execution-kind test_run --execution-id <evidence_id>`; #31 emite o `evidence_id` antes de executar o comando, permitindo observar `running` antes do término. Execução hospedada: `--execution-kind ci_run --execution-id <id do run de CI>` (= `hosted.run_id` de #31).
-- Execuções não registradas por `workflow-evidence` (worker, processo, job) usam identificadores do runtime; `test_run` sem `evidence:` vinculada aparece como "não verificada".
-- Dependência rígida: #31 mergeada (allowlist `evidence:`, emissão antecipada do `evidence_id`, teste de allowlist) e, transitivamente, #35. Testes em arquivo novo para reduzir conflito.
+### D8 — Composition with #31 (R3)
+- #32 owns `execution {kind, id}` in the events of the run record and MUST NOT extend or modify the manifest of #31 or its `correlation {run_id, issue_url, stage, worker_id}`.
+- Run record link → evidence: `--evidence evidence:<evidence_id>` existing in `observe`/`stage-end`.
+- Local execution registered by `workflow-evidence`: `--execution-kind test_run --execution-id <evidence_id>`; #31 emits `evidence_id` before running the command, allowing you to observe `running` before finishing. Hosted execution: `--execution-kind ci_run --execution-id <id do run de CI>` (= `hosted.run_id` of #31).
+- Executions not recorded by `workflow-evidence` (worker, process, job) use runtime identifiers; `test_run` without `evidence:` linked appears as "not verified".
+- Rigid dependence: #31 merge (allowlist `evidence:`, early emission of `evidence_id`, allowlist test) and, transitively, #35. New file tests to reduce conflict.
 
-### D10 — Motivos de espera e estados de bloqueio (R7)
-#32 é dono do enum de motivos; #34 é dono da classificação de bloqueios. Mapeamento documentado na skill do orquestrador: `technical` → `BLOCKED` / `environment` (sandbox/serviço) ou `dependency`/`external`; `capacity` → `RESOURCE_QUEUED` / `runtime_capacity`; `business_decision` → `NEEDS_INPUT` / `owner_input`; `replan` aceito → `NEEDS_REPLAN`. `tests` é espera por execução de teste local em andamento (não bloqueio). Nenhum estado novo do orquestrador.
+### D10 — Grounds for waiting and blocking (R7)
+#32 owns the enum of motifs; #34 owns the blocking classification. Mapping documented in the orchestrator's skill: `technical` → `BLOCKED` / `environment` (sandbox/service) or `dependency`/`external`; `capacity` → `RESOURCE_QUEUED` / `runtime_capacity`; `business_decision` → `NEEDS_INPUT` / `owner_input`; `replan` accepted → `NEEDS_REPLAN`. `tests` is expected to run the local test in progress (no lock). No new orchestrator state.
 
-### D11 — Arquivos compartilhados (R6/R9)
-Ao editar `workflow-event`/`workflow-report`, manter a linha `sys.dont_write_bytecode = True` de #35 antes do import de `workflow_metrics`. Em `skills/milestone-orchestrator/SKILL.md`, editar somente "Workflow timing instrumentation" (#31 "Durable handoff", #34 "Exceptional states", #35 "Worktree lifecycle"). Após rebase, rodar `scripts/sync-plugin`; nunca mesclar cópias à mão.
-Antes do Apply, comparar a versão mergeada/arquivada de `openspec/specs/workflow-metrics/spec.md` com esta proposta: a regra de allowlist e a leitura retrocompatível de #31 não são reafirmadas em requisitos próprios daqui; apenas a nova observação as consome. Se o contrato mergeado diferir e exigir mudança de requisito existente, parar para revisar o contrato e adicionar um delta MODIFIED com o bloco integral do requisito, em vez de duplicá-lo; revalidar estritamente.
+### D11 — Shared Archives (R6/R9)
+When editing `workflow-event`/`workflow-report`, keep the line `sys.dont_write_bytecode = True` of #35 before the import of `workflow_metrics`. In `skills/milestone-orchestrator/SKILL.md`, edit only "Workflow timing instrumentation" (#31 "Durable handoff", #34 "Exceptional states", #35 "Worktree lifecycle"). After rebase, run `scripts/sync-plugin`; never merge copies by hand.
+Before Apply, comparing the merge/file version of `openspec/specs/workflow-metrics/spec.md` with this proposal: the allowlist rule and the retrocompatible reading of #31 are not reaffirmed in own requirements here; only the new observation consumes them. If the merge contract differs and requires an existing requirement change, stop to review the contract and add a delta MODIFIED with the full block of the requirement, instead of duplicating it; strictly revalidate.
 
-### D9 — Documentação e distribuição
-Regras de reconciliação/callback/escopo em `skills/milestone-orchestrator/SKILL.md` (seção "Workflow timing instrumentation") e `protocol/AI_WORKFLOW.md` (seção "Workflow timing and Kaizen metrics"); `skills/milestone-progress/SKILL.md` passa a ler `status_summary`; README pt/en em paridade; `scripts/sync-plugin` regenera `plugins/my-ai-skills/` e as cópias em `skills/*/references/AI_WORKFLOW.md`.
+### D9 — Documentation and distribution
+Reconciliation rules/callback/scope in `skills/milestone-orchestrator/SKILL.md` (section "Workflow timing instrumentation") and `protocol/AI_WORKFLOW.md` (section "Workflow timing and Kaizen metrics"; `skills/milestone-progress/SKILL.md` goes on to read `status_summary`; README en/en parity; `scripts/sync-plugin` regenerates `plugins/my-ai-skills/` and copies in `skills/*/references/AI_WORKFLOW.md`.
 
-## Matriz requisito → código → teste
+## Requirement matrix → code → test
 
-| Cenário / requisito | Critério ou risco | Código | Camada | Teste |
+| Scenario / requirement | Criterion or risk | Code | Camada | Teste |
 |---|---|---|---|---|
-| Correlação de execução; id inseguro recusado | Correlacionar run/issue/etapa/worker/execução | `workflow-event` (`observe`, `dispatch`) | CLI com `gh` falso | novo `test_observe_records_correlation_and_rejects_unsafe_id` |
-| Observação vinculada a `evidence:ev-…` | R3 vínculo run → evidência | `observe --evidence` (allowlist #31) + D4 | CLI + relatório | novo `test_observation_links_evidence_reference` (aceita e mostra em `last_confirmed`) |
-| Fonte e horário (callback, futuro/anterior) | Fonte/horário da observação | `workflow-event` validação D3 | CLI | novo `test_observed_at_is_effective_time_and_validated` |
-| Sinais insuficientes | Prosa/container insuficientes | `workflow_metrics` D4 | Unidade (fixture) | novo `test_weak_sources_do_not_confirm_activity` |
-| T1 despacho assíncrono | AC4 causalidade e métricas | `dispatch` + D4 | Fixture + CLI | novo `test_async_dispatch_duration_until_worker_completion` |
-| T2 processo some sem relatório | AC1 reconciliação | D4 corte na observação | Fixture | novo `test_unknown_observation_stops_work_and_requires_reconciliation` |
-| Callback 10:30, `stage-end` 10:40 | Fechamento administrativo não infla trabalho de intervalo fechado | D4 fim efetivo e interseção com esperas | Unidade (fixture) | novo `test_delayed_stage_end_uses_terminal_observation_for_closed_work` (30 min trabalho, 40 min parede) |
-| Reutilização de etapa/worker por A e B | Callback tardio de A não confirma nem corta B | D2/D4/D6 identidade/incarnação | CLI + fixture | novo `test_reused_pair_stale_callback_isolated_by_execution` (A abre 10:00, fecha 10:40; B abre 10:45; callback de A observado 10:30 chega 10:50; B segue sem observação, resumo e duração de B intactos; término com ID divergente recusado) |
-| Processo encerrado antes de anúncio | AC1 | D4 | Fixture | mesmo teste (caso `completed` sem `stage_end`) |
-| T3 decisão do usuário / CI / ambiente | AC3 | `REASONS`, D4 | Unidade | novo `test_wait_classification_owner_input_ci_environment` |
-| Ausência de JUnit | AC2 | D4 `incomplete_evidence` | Fixture | novo `test_missing_report_is_incomplete_evidence` |
-| Relatório presente sem `evidence:` | Prova não aprovada por observação | D4 semântica de prova | Fixture + relatório | `test_report_shows_status_summary` afirma "não verificada" e ausência de rótulo de aprovação |
-| T4 duas issues | AC5 | D5 + `workflow-report` | CLI + relatório | novo `test_two_issues_same_run_are_independent_and_finished_record_refuses_stage` |
-| T5 callback sem polling redundante | Dedup e uso do callback | D6 | CLI | novo `test_repeated_observation_is_deduplicated` |
-| Resumo simples | Resumo exigido | D4 `status_summary` + `workflow-report` Markdown/JSON | Relatório | novo `test_report_shows_status_summary` (inclui caso sem observação) |
-| Referências seguras | Segredo/credenciais/http; `--evidence` não ampliado | D7 | CLI | novo `test_log_ref_validation` (negativos `https://user:pass@example.com/x`, `http://evil.example/x`, URL GitHub com query/fragment ou userinfo, espaço, `?token=`; `--evidence runtime:task-7f3a` recusado) + `test_event_accepts_evidence_reference_and_rejects_path` de #31 inalterado |
-| Registro antigo | AC6 legibilidade | D1/D4 | Unidade | existentes em `tests/test_workflow_metrics.py` sem alteração em relação ao `main` pós-#31 + novo `test_legacy_record_unchanged_and_unobserved` |
-| Reconciliação/continuidade do orquestrador | AC1/AC6 progresso sem comando por etapa | `skills/milestone-orchestrator/SKILL.md`, `protocol/AI_WORKFLOW.md` | Documentação | revisão + `scripts/sync-plugin` sem diff residual |
+| Run correlation; unsafe id refused | Correlation run/issue/step/worker/execution | `workflow-event` (`observe`, `dispatch`) | CLI with `gh` false | new `test_observe_records_correlation_and_rejects_unsafe_id` |
+| Observation linked to `evidence:ev-…` | R3 link run → evidence | `observe --evidence` (allowlist #31) + D4 | CLI + report | new `test_observation_links_evidence_reference` (accepts and shows in `last_confirmed`) |
+| Source and time (callback, future/earlier) | Source/Time of observation | `workflow-event` validation D3 | CLI | new `test_observed_at_is_effective_time_and_validated` |
+| Insufficient signals | Insufficient prose/container | `workflow_metrics` D4 | Unit (fixture) | new `test_weak_sources_do_not_confirm_activity` |
+| T1 asynchronous dispatch | AC4 causality and metrics | `dispatch` + D4 | Fixture + CLI | new `test_async_dispatch_duration_until_worker_completion` |
+| T2 procedure disappear without report | AC1 reconciliation | D4 cutting in observation | Fixture | new `test_unknown_observation_stops_work_and_requires_reconciliation` |
+| Callback 10:30, `stage-end` 10:40 | Administrative closure does not inflate closed-range work | D4 effective end and intersection with waits | Unit (fixture) | new `test_delayed_stage_end_uses_terminal_observation_for_closed_work` (30 min work, 40 min wall) |
+| Reuse of step/worker by A and B | Late Callback of A does not confirm or cut B | D2/D4/D6 identity/incarnation | CLI + fixture | new `test_reused_pair_stale_callback_isolated_by_execution` (A opens 10:00, closes 10:40; B opens 10:45; observed A callback 10:30 arrives 10:50; B follows without observation, summary and duration of intact B; ending with ID divergent refused) |
+| Case closed before notice | AC1 | D4 | Fixture | same test (case `completed` without `stage_end`) |
+| T3 user decision / CI / environment | AC3 | `REASONS`, D4 | Unit | new `test_wait_classification_owner_input_ci_environment` |
+| No JUnit | AC2 | D4 `incomplete_evidence` | Fixture | new `test_missing_report_is_incomplete_evidence` |
+| Report without `evidence:` | Proof not approved by observation | D4 proof semantics | Fixture + report | `test_report_shows_status_summary` states "not verified" and no approval label |
+| T4 two issues | AC5 | D5 + `workflow-report` | CLI + report | new `test_two_issues_same_run_are_independent_and_finished_record_refuses_stage` |
+| T5 callback without redundant polling | Deduplication and callback use | D6 | CLI | new `test_repeated_observation_is_deduplicated` |
+| Simple summary | Summary required | D4 `status_summary` + `workflow-report` Markdown/JSON | Report | new `test_report_shows_status_summary` (includes case without observation) |
+| Secure references | Secret/Credentials/http; `--evidence` not enlarged | D7 | CLI | new `test_log_ref_validation` (negative `https://user:pass@example.com/x`, `http://evil.example/x`, URL GitHub with query/fragment or userinfo, space, `?token=`; `--evidence runtime:task-7f3a` refused) + `test_event_accepts_evidence_reference_and_rejects_path` of #31 unchanged |
+| Old log | AC6 legibilidade | D1/D4 | Unit | Existing tests in `tests/test_workflow_metrics.py` unchanged from `main` after #31, plus the new `test_legacy_record_unchanged_and_unobserved` |
+| Reconciliation/continuity of the orchestrator | AC1/AC6 progress without step control | `skills/milestone-orchestrator/SKILL.md`, `protocol/AI_WORKFLOW.md` | Documentation | revision + `scripts/sync-plugin` without residual diff |
 
 ## Risks / Trade-offs
 
-- [Comentário cresce além do limite do GitHub] → observar só em transições, deduplicação D6; o erro do `gh` já é reportado e não bloqueia o workflow.
-- [Escritor único perde atualização concorrente] → regra existente de escritor único mantida; workers devolvem observações ao orquestrador.
-- [Horário informado manipulado/errado] → validação D3; `recorded_at` preservado para auditoria.
-- [Par `(stage, worker)` reutilizado / callback fora de ordem] → identidade de execução tipada e janela efetiva por incarnação (D4); eventos sem correlação confiável permanecem históricos, nunca promovem B; legados sem observações não mudam.
-- [Conflito de arquivos com #31] → dependência rígida de #31 mergeada, seções disjuntas (D11), testes em arquivo novo; rebase no início do Apply.
-- [Executor sem callback/consulta suportada] → registrar `unknown` com a fonte disponível; estado nunca é promovido por sinal insuficiente.
+- [Comment grows beyond the GitHub limit] → observe only in transitions, deduplication D6; `gh` error is already reported and does not block workflow.
+- [Single writer loses concurrent update] → existing single writer rule maintained; workers return observations to the orchestrator.
+- [Informed schedule manipulated/wrong] → validation D3; `recorded_at` preserved for audit.
+- [Par `(stage, worker)` reused / callback out of order] → typed execution identity and effective window by incarnation (D4); events without reliable correlation remain historical, never promote B; legacies without observations do not change.
+- [File conflict with #31] → Rigid dependency of #31 merge, disjoint sections (D11), tests in new file; rebase at start of Apply.
+- [Executor without supported callback/consultation] → register `unknown` with available source; state is never promoted by insufficient signal.
 
 ## Migration Plan
 
-Sem migração: registros existentes permanecem válidos. Rollback = reverter os scripts; registros com novos eventos continuam legíveis pela versão anterior (eventos ignorados).
+No migration: existing records remain valid. Rollback = reverse scripts; records with new events remain readable by the previous version (events ignored).
 
 ## Open Questions
 
-Nenhuma bloqueante. Integração final M2T aguarda o contrato de M2T #12 (follow-up fora do escopo).
+No blockers. Final integration M2T awaits the M2T contract #12 (follow-up out of scope).

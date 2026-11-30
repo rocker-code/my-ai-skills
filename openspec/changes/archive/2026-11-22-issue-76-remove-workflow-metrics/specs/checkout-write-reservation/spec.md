@@ -1,33 +1,33 @@
 ## MODIFIED Requirements
 
-### Requirement: Reserva exclusiva de escrita
-O helper SHALL conceder posse ativa de um checkout a no máximo uma sessão. Uma reserva MUST registrar repositório, issue, branch, caminho, base, dono, lifecycle, baseline de código e horário. Sessão/run MUST seguir os padrão seguro próprio `SAFE_ID` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$`). Outra sessão MUST receber conflito com o dono atual; a mesma issue MUST NOT ter duas entradas não removidas em caminhos distintos.
+### Requirement: Exclusive write reservation
+The helper SHALL grant active possession of a checkout at the most one session. A reservation MUST register repository, isue, branch, path, base, owner, lifecycle, code and time baseline. Session/run MUST follow its own safe pattern `SAFE_ID` (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$`). Another session MUST receive conflict with the current owner; the same issue MUST NOT have two entries not removed in separate paths.
 
 #### Scenario: Dois writers disputam o mesmo checkout
-- **WHEN** duas sessões cooperantes executam a reserva do mesmo checkout ao mesmo tempo
-- **THEN** exatamente uma recebe posse e a outra recebe código de conflito com o dono vencedor, sem posse simultânea
+- **WHEN** two cooperative sessions perform the same checkout reservation at the same time
+- **THEN** exactly one gets possession and the other gets conflict code with the winning owner, without simultaneous possession
 
-#### Scenario: Campos do dono registrado
-- **WHEN** uma sessão reserva um checkout com run, etapa e `--owner-pid` opcional
-- **THEN** owner registra sessão, run, etapa, host e somente o PID explicitamente fornecido; branch, caminho absoluto, base, issue e baseline ficam no registry
+#### Scenario: Fields of registered owner
+- **WHEN** one session book a checkout with run, step and `--owner-pid` optional
+- **THEN** owner registers session, run, step, host and only PID explicitly provided; branch, absolute path, base, issue and baseline stay in registry
 
-#### Scenario: Reserva idempotente do próprio dono
-- **WHEN** a sessão que já é dona repete a reserva sem mudança externa
-- **THEN** a reserva é confirmada sem criar segunda entrada
+#### Scenario: Idempotent reserve of the owner himself
+- **WHEN** the session that already owns repeats the reservation without external change
+- **THEN** reserve is confirmed without creating second entry
 
-#### Scenario: Reserva planejada antes da criação
-- **WHEN** o coordenador reserva um caminho ainda inexistente com `--planned --repository <checkout existente>` antes de `git worktree add`
-- **THEN** identidade e lock vêm do checkout existente, o caminho planejado recebe estado `RESERVED` sem baseline e sem chamadas Git nele, e somente a mesma sessão/run pode ativá-lo após criação/verificação da branch; ausência de `--repository` é erro de uso
+#### Scenario: Reserve planned before creation
+- **WHEN** the coordinator reserves a still nonexistent path with `--planned --repository <checkout existente>` before `git worktree add`
+- **THEN** identity and lock come from existing checkout, the planned path gets `RESERVED` state without baseline and without Git calls on it, and only the same session/run can activate it after branch creation/verification; absence of `--repository` is usage error
 
-#### Scenario: Git worktree add falha sem criar destino
-- **WHEN** o dono da reserva `RESERVED` informa `cancel-planned --session --run --repository <checkout existente> --reason <motivo>` e o destino não existe nem aparece em `git worktree list --porcelain`
-- **THEN** sob lock a entrada passa a `REMOVED` com motivo no histórico, sem acessar Git no destino nem excluir arquivos
+#### Scenario: Git worktree add failure without creating destination
+- **WHEN** the owner of the reservation `RESERVED` informs `cancel-planned --session --run --repository <checkout existente> --reason <motivo>` and the destination does not exist or appears in `git worktree list --porcelain`
+- **THEN** under lock the input passes to `REMOVED` with motive in history, without accessing Git in destination or deleting files
 
-#### Scenario: Cancelamento de criação parcial ou por outro dono
-- **WHEN** o destino existe, figura no inventário Git, a entrada já foi ativada ou sessão/run não correspondem ao dono `RESERVED`
-- **THEN** `cancel-planned` recusa a operação sem remover worktree, diretório ou entrada; a criação parcial precisa de inspeção manual
+#### Scenario: Cancellation of partial breeding or other owner
+- **WHEN** the destination exists, figure in Git inventory, the input has already been activated or session/run do not match the owner `RESERVED`
+- **THEN** `cancel-planned` refuses operation without removing worktree, directory or input; partial creation requires manual inspection
 
-#### Scenario: Identificadores incompatíveis ou issue duplicada
-- **WHEN** sessão/run não obedece ao padrão seguro ou outra entrada não removida já usa a mesma issue em outro caminho
-- **THEN** a primeira reserva falha por uso inválido, ou a segunda por conflito com indicação do caminho existente, sem conceder posse
+#### Scenario: Identifiers incompatible or duplicated
+- **WHEN** session/run does not follow the safe pattern or other unremoved input already uses the same issue in another path
+- **THEN** the first reservation fails by invalid use, or the second by conflict with indication of the existing path, without granting ownership
 

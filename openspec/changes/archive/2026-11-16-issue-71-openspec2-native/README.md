@@ -1,3 +1,3 @@
 # issue-71-openspec2-native
 
-Migrar distribuição global para skills nativas OpenSpec 2.0
+Migrate Global Distribution for OpenSpec Native Skills 2.0

@@ -2,12 +2,12 @@
 
 ## Why
 
-Mudanças de escopo claro podem atrasar quando o agente reabre decisões ou transforma cenários hipotéticos em código, testes ou aprovações.
+Clear scope changes may delay when the agent reopens decisions or turns hypothetical scenarios into code, testing, or approvals.
 
 ## What Changes
 
-- Distribuir a skill `engineering-judgment` e carregá-la na sessão de implementação do `develop` antes do Apply nativo.
-- Usar evidência do fluxo afetado para tratar riscos concretos, registrar melhorias independentes e descartar cenários especulativos.
+- Distribute the `engineering-judgment` skill and load it in the `develop` implementation session before the Native Apply.
+- Using evidence of the affected flow to address concrete risks, record independent improvements and rule out speculative scenarios.
 
 ## Capabilities
 
@@ -15,9 +15,9 @@ Mudanças de escopo claro podem atrasar quando o agente reabre decisões ou tran
 
 ### Modified Capabilities
 
-- `issue-delivery`: orientação proporcional durante a implementação.
-- `global-workflow-distribution`: distribuição da nova skill pelos caminhos existentes.
+- `issue-delivery`: proportional guidance during implementation.
+- `global-workflow-distribution`: distribution of the new skill into existing paths.
 
 ## Impact
 
-Skills próprias, orientações de entrega, documentação e inventários de testes. As skills nativas do OpenSpec são preservadas.
+Own Skills, delivery guidelines, documentation and test inventories. OpenSpec native skills are preserved.

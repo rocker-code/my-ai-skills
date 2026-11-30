@@ -2,102 +2,102 @@
 
 ## Purpose
 
-Permitir que uma pessoa instale e utilize em vários repositórios o workflow completo, mantendo ferramentas compartilhadas e dados de execução isolados em cada projeto.
+Allow one person to install and use the full workflow in multiple repositories, keeping shared tools and run data isolated in each project.
 
 ## ADDED Requirements
 
-### Requirement: Instalação global em uma invocação
-O instalador SHALL aceitar um ou mais agentes suportados escolhidos explicitamente e SHALL instalar todas as partes necessárias ao workflow no escopo do usuário em uma única invocação, sem exigir clone, cópia ou ativação em cada repositório.
+### Requirement: Global installation in one invocation
+The installer SHALL accept one or more supported agents explicitly chosen and SHALL install all the parts necessary for the workflow within the user's scope in a single invocation, without requiring clone, copy or activation in each repository.
 
-#### Scenario: Instalação OpenCode em ambiente suportado
-- **WHEN** a pessoa invoca o comando público selecionando OpenCode em ambiente com pré-requisitos disponíveis
-- **THEN** skills, referências, protocolos, templates e helpers ficam acessíveis globalmente e o instalador informa a revisão instalada e como verificá-la
+#### Scenario: OpenCode installation in supported environment
+- **WHEN** the person invokes the public command by selecting OpenCode in environment with prerequisites available
+- **THEN** Skills, references, protocols, templates and helpers are globally accessible and the installer informs the installed revision and how to verify it
 
-#### Scenario: Nenhum agente escolhido ou agente não suportado
-- **WHEN** a invocação não seleciona agente ou escolhe um agente sem integração comprovada
-- **THEN** o instalador falha com indicação dos agentes suportados e não configura silenciosamente outros agentes
+#### Scenario: No agent chosen or unsupported agent
+- **WHEN** invocation does not select agent or choose an agent without proven integration
+- **THEN** installer fails with display of supported agents and does not silently configure other agents
 
-### Requirement: Origem imutável autenticada antes de executar
-O instalador SHALL obter a entrada pública por revisão Git imutável previamente aprovada e conferir seu digest contra referência confiável independente do download antes de executar a entrada. SHALL vincular o snapshot e o manifesto à mesma revisão aprovada e MUST NOT confiar em hash recebido somente do mesmo canal do artefato.
+### Requirement: Immutable source authenticated before execution
+The installer SHALL obtain the public entry by previously approved immutable Git review and check its digest against reliable download independent reference before executing the input. SHALL link the snapshot and manifest to the same approved revision and MUST NOT rely on hash received only from the same channel of the artifact.
 
-#### Scenario: Script e snapshot correspondem à revisão aprovada
-- **WHEN** o script baixado corresponde ao digest publicado independentemente e o snapshot corresponde ao commit aprovado
-- **THEN** a instalação pode prosseguir e registra a revisão efetivamente verificada
+#### Scenario: Script and snapshot match the approved revision
+- **WHEN** the downloaded script corresponds to the independently published digest and snapshot corresponds to the approved commit
+- **THEN** the installation can proceed and register the review effectively verified
 
-#### Scenario: Divergência de origem, hash ou revisão
-- **WHEN** o script ou snapshot difere do digest/revisão esperados, inclusive redirecionamento para outra revisão
-- **THEN** a execução é recusada antes de executar o script divergente ou publicar o pacote, e a instalação anterior permanece utilizável
+#### Scenario: Divergence of origin, hash or revision
+- **WHEN** the script or snapshot differs from the expected digest/review, including redirection to another revision
+- **THEN** the execution is refused before running the divergent script or publishing the package, and the previous installation remains usable
 
-### Requirement: Pacote completo e rastreável
-A instalação SHALL conter os componentes oficiais necessários à execução e SHALL registrar origem, revisão exata e inventário dos arquivos que gerencia, sem incluir dados locais de projetos ou dependência operacional do plugin pessoal.
+### Requirement: Complete and traceable package
+The installation SHALL contain the official components necessary for execution and SHALL register the origin, exact revision and inventory of the files it manages, without including local project data or operational dependency of the personal plugin.
 
-#### Scenario: Integridade do pacote instalado
-- **WHEN** a instalação termina com sucesso
-- **THEN** todas as skills e referências necessárias, protocolos, templates, helpers executáveis e módulos acompanhantes existem na revisão registrada sem referências internas quebradas
+#### Scenario: Integrity of the installed package
+- **WHEN** installation ends successfully
+- **THEN** all necessary skills and references, protocols, templates, executable helpers and accompanying modules exist in the registered review without broken internal references.
 
-#### Scenario: Consumidor consulta o inventário
-- **WHEN** uma atualização posterior examina a instalação
-- **THEN** consegue identificar origem, revisão, agente(s) e arquivos gerenciados sem inferir propriedade de arquivos desconhecidos
+#### Scenario: Consumer consults inventory
+- **WHEN** a later update examines the installation
+- **THEN** can identify source, revision, agent(s) and managed files without inferring ownership of unknown files
 
-### Requirement: Descoberta global sem alterar regras locais
-O agente selecionado SHALL descobrir as skills e a orientação global para acessar o pacote, sem exigir alteração de arquivos de instruções de cada projeto. A orientação MUST respeitar restrições locais e do usuário; a instalação MUST preservar instruções/configurações preexistentes e MUST NOT conceder novas permissões de execução.
+### Requirement: Global discovery without changing local rules
+The selected agent SHALL discover the skills and overall orientation to access the package, without requiring change of instruction files for each project. Guidance MUST respect local and user restrictions; the installation MUST preserve pre-existing instructions/configurations and MUST NOT grant new execution permissions.
 
-#### Scenario: Dois repositórios e uma worktree
-- **WHEN** a pessoa inicia o agente selecionado em dois repositórios diferentes e em uma worktree
-- **THEN** o agente descobre as mesmas skills e caminhos globais utilizáveis em todos, sem cópia local do workflow
+#### Scenario: Two repositories and a worktree
+- **WHEN** the person starts the selected agent in two different repositories and in a worktree
+- **THEN** the agent discovers the same skills and global paths usable in all, without local copy of the workflow
 
-#### Scenario: Instruções customizadas preexistentes
-- **WHEN** há instruções globais e locais existentes, inclusive restrições de projeto
-- **THEN** a instalação preserva seus conteúdos e a orientação nova condiciona o uso do workflow às restrições aplicáveis
+#### Scenario: Pre-existing custom instructions
+- **WHEN** there are existing global and local instructions, including project restrictions
+- **THEN** the installation preserves its contents and new orientation conditions the use of workflow to applicable restrictions.
 
-### Requirement: Dependências declaradas e falhas explícitas
-O instalador SHALL verificar dependências e capacidades do agente antes de declarar sucesso, instalar no mesmo fluxo apenas dependências próprias ausentes cuja instalação seja suportada e explicar a ação necessária para dependências externas, autenticação ou plataforma indisponíveis. MUST NOT atualizar runtimes existentes silenciosamente nem instalar stack de aplicações consumidoras.
+### Requirement: Declared dependencies and explicit failures
+The installer SHALL check dependencies and capabilities of the agent before declaring success, install in the same stream only missing own dependencies whose installation is supported and explain the action required for unavailable external dependencies, authentication or platform. MUST NOT update existing runtimes silently or install stack of consumer applications.
 
-#### Scenario: Dependência própria ausente com instalação suportada
-- **WHEN** falta uma dependência própria instalável no escopo do usuário
-- **THEN** o instalador a prepara e verifica na mesma invocação ou falha com causa e ação, sem declarar instalação completa
+#### Scenario: Absent own dependence with supported installation
+- **WHEN** lacks an installable own dependency in the user scope
+- **THEN** the installer prepares it and checks in the same invocation or failure with cause and action, without declaring complete installation
 
-#### Scenario: Requisito de sistema ou autenticação indisponível
-- **WHEN** falta requisito externo não instalável com segurança ou autenticação interativa
-- **THEN** a execução falha com requisito e ação concreta, preserva instalação funcional anterior e não relata sucesso
+#### Scenario: System request or unavailable authentication
+- **WHEN** lack non-installable external requirement with security or interactive authentication
+- **THEN** the execution fails with requirement and concrete action, preserves previous functional installation and does not report success.
 
-### Requirement: Repetição e falha preservam estado anterior
-O instalador SHALL ser idempotente para a mesma revisão e seleção de agentes. MUST NOT apagar arquivos desconhecidos nem substituir personalizações não reconciliadas; falha no preparo, obtenção ou publicação MUST NOT inutilizar uma instalação previamente funcional.
+### Requirement: Repeated runs and failures preserve the previous state
+The installer SHALL be idempotent for the same revision and agent selection. It MUST NOT delete unknown files or replace unreconciled customizations; failure to prepare, obtain or publish MUST NOT render a previously functional installation useless.
 
-#### Scenario: Repetição da instalação
-- **WHEN** a mesma revisão é instalada novamente com os mesmos agentes
-- **THEN** os componentes permanecem equivalentes, sem duplicação de instruções, skills ou arquivos gerenciados
+#### Scenario: Repeat installation
+- **WHEN** the same revision is installed again with the same agents.
+- **THEN** components remain equivalent, without duplication of instructions, skills or managed files
 
-#### Scenario: Falha de download ou publicação
-- **WHEN** a obtenção do pacote ou uma etapa de publicação falha
-- **THEN** a falha é informada e a instalação funcional anterior permanece utilizável, sem apagar arquivos não gerenciados
+#### Scenario: Download or post failed
+- **WHEN** obtaining the package or a failed publication step
+- **THEN** the failure is informed and the previous functional installation remains usable without erasing unmanaged files
 
-#### Scenario: Conflito com personalização
-- **WHEN** um caminho de destino já tem conteúdo de outra origem ou foi personalizado
-- **THEN** o instalador preserva o conteúdo, informa o conflito e não substitui o arquivo silenciosamente
+#### Scenario: Conflict with customization
+- **WHEN** a destination path already has content from another source or has been customized
+- **THEN** installer preserves content, informs conflict and does not replace file silently
 
-### Requirement: Primeiro uso de OpenSpec por projeto
-A instalação SHALL disponibilizar o CLI OpenSpec quando suportado; no primeiro uso autorizado pelo agente a integração oficial para o agente selecionado SHALL disponibilizar skills e comandos `/opsx-*` aplicáveis ao perfil do projeto. Preparação local MUST NOT ocorrer na instalação global e MUST preservar configurações, artefatos e integrações existentes.
+### Requirement: First use of OpenSpec per project
+The installation SHALL make CLI OpenSpec available when supported; in the first use authorized by the agent the official integration for the selected agent SHALL make available the `/opsx-*` skills and commands applicable to the project profile. Local preparation MUST NOT occur in the global installation and MUST preserve existing configurations, artifacts and integrations.
 
-#### Scenario: Repositório ainda sem OpenSpec
-- **WHEN** o agente inicia um fluxo que precisa de OpenSpec em repositório sem raiz configurada
-- **THEN** verifica autorização e localização correta, inicializa por comando oficial para OpenCode e comprova arquivos oficiais de skills e comandos antes de qualquer proposta ou Apply
+#### Scenario: Repository still without OpenSpec
+- **WHEN** the agent starts a stream that needs OpenSpec in a rootless repository configured
+- **THEN** checks authorization and correct location, boot by official command for OpenCode and proves official files of skills and commands before any proposal or Apply
 
-#### Scenario: Repositório com OpenSpec existente
-- **WHEN** o agente inicia o fluxo em repositório já configurado
-- **THEN** verifica integração efetiva, usa a existente quando completa e só propõe atualização/adição necessária com inspeção de alterações e autorização, sem sobrescrever configurações ou integrações personalizadas
+#### Scenario: Repository with existing OpenSpec
+- **WHEN** the agent starts the flow in already configured repository
+- **THEN** verifies effective integration, uses the existing when complete and only proposes update/addition necessary with inspection of changes and authorization, without overwriting custom settings or integrations
 
-#### Scenario: OpenCode recém-aberto após primeiro uso autorizado
-- **WHEN** o agente prepara OpenSpec com autorização em projeto novo ou existente e uma sessão OpenCode nova é aberta no projeto
-- **THEN** comandos `/opsx-explore`, `/opsx-propose`, `/opsx-apply` e `/opsx-archive` do perfil ativo e suas skills oficiais são descobertos e invocáveis, ou um bloqueio específico é reportado sem alegar integração completa
+#### Scenario: OpenCode newly opened after first authorized use
+- **WHEN** the agent prepares OpenSpec with authorization in new or existing project and a new OpenCode session is opened in the project
+- **THEN** commands `/opsx-explore`, `/opsx-propose`, `/opsx-apply` and `/opsx-archive` of the active profile and their official skills are discovered and invoked, or a specific lock is reported without claiming full integration
 
-### Requirement: Isolamento de dados de execução
-O pacote global SHALL compartilhar apenas ferramentas e orientação. Helpers de estado, reservas, logs e evidências MUST continuar escrevendo no escopo do repositório/worktree definido por seus contratos existentes e MUST NOT usar o diretório de instalação como armazenamento compartilhado de execuções.
+### Requirement: Isolation of execution data
+The global package SHALL only share tools and guidance. Status helpers, bookings, logs and evidence MUST continue writing within the scope of the repository/worktree defined by their existing contracts and MUST NOT use the installation directory as shared execution storage.
 
-#### Scenario: Execução em worktree e caminho com espaços
-- **WHEN** um helper com módulo acompanhante roda em uma worktree cujo caminho contém espaços
-- **THEN** resolve o módulo no pacote global, opera sobre a worktree correta e mantém estado/evidência no Git common dir correspondente
+#### Scenario: Worktree execution and path with spaces
+- **WHEN** a helper with accompanying module rotates in a worktree whose path contains spaces
+- **THEN** solves the module in the global package, operates on the correct worktree and maintains state/evidence in the corresponding Git common dir
 
-#### Scenario: Repositórios independentes
-- **WHEN** o workflow executa em dois repositórios de identidades Git diferentes
-- **THEN** reservas, logs e evidências de um não aparecem como estado de execução do outro
+#### Scenario: Independent repositories
+- **WHEN** workflow runs on two different Git identity repositories
+- **THEN** reserves, logs and evidence of one do not appear as execution status of the other

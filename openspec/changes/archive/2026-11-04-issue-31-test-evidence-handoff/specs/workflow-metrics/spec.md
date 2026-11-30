@@ -2,28 +2,28 @@
 
 ## Purpose
 
-Manter o registro estruturado de execuções do workflow por issue (comentário oculto no GitHub) e sua leitura por relatórios, preservando compatibilidade com registros anteriores.
+Keep structured record of workflow executions by issue (hidden comment on GitHub) and its reading by reports, preserving compatibility with previous records.
 
 ## ADDED Requirements
 
-### Requirement: Referências de evidência no registro de run
-`workflow-event --evidence` SHALL aceitar URL do GitHub, SHA de commit ou referência `evidence:<evidence_id>` e MUST rejeitar outros valores; o registro de run permanece com `schema_version: 1` e `evidence` como lista de strings.
+### Requirement: Evidence references in the run record
+`workflow-event --evidence` SHALL accept URL from GitHub, SHA commit or reference `evidence:<evidence_id>` and MUST reject other values; the run record remains with `schema_version: 1` and `evidence` as string list.
 
-#### Scenario: Referência de evidência aceita
-- **WHEN** um evento é registrado com `--evidence evidence:ev-20261104T030000Z-1a2b3c4d`
-- **THEN** a referência é gravada no evento e em `record.evidence` como string
+#### Scenario: Accepted evidence reference
+- **WHEN** an event is registered with `--evidence evidence:ev-20261104T030000Z-1a2b3c4d`
+- **THEN** the reference is recorded in the event and in `record.evidence` as string
 
-#### Scenario: Valor inválido rejeitado
-- **WHEN** um evento é registrado com `--evidence /tmp/run.log`
-- **THEN** o comando falha sem alterar o comentário
+#### Scenario: Invalid value rejected
+- **WHEN** an event is registered with `--evidence /tmp/run.log`
+- **THEN** command fails without changing comment
 
-### Requirement: Leitura retrocompatível de registros anteriores
-O parser e os relatórios SHALL ler registros `schema_version: 1` gravados antes desta mudança, com `evidence` contendo apenas URLs/SHAs ou ausente, produzindo os mesmos resumos de antes.
+### Requirement: Backward-compatible reading of earlier records
+Parser and reports SHALL read records `schema_version: 1` recorded before this change, with `evidence` containing only URLs/SHAs or absent, producing the same summaries as before.
 
-#### Scenario: Registro antigo (T5)
-- **WHEN** `workflow-report` lê um comentário de run anterior sem referências `evidence:`
-- **THEN** o relatório é gerado com as mesmas métricas e evidências de antes
+#### Scenario: Old record (T5)
+- **WHEN** `workflow-report` reads a previous run comment without references `evidence:`
+- **THEN** the report is generated with the same metrics and evidence as before.
 
-#### Scenario: Registro misto
-- **WHEN** um registro contém URLs, SHAs e referências `evidence:`
-- **THEN** o relatório lista todas as referências sem erro
+#### Scenario: Mixed record
+- **WHEN** a record contains URLs, SHAS and references `evidence:`
+- **THEN** report lists all references without error

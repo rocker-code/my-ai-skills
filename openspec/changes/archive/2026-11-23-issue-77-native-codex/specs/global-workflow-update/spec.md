@@ -2,66 +2,66 @@
 
 ## ADDED Requirements
 
-### Requirement: Atualização conserva seleção comprovada
-Uma atualização sem agentes explícitos SHALL reutilizar a seleção instalada com origem/ownership comprovados, incluindo manifesto legado OpenCode. Agentes explícitos SHALL ampliar a seleção, nunca desativar silenciosamente integrações anteriores. Estado inconsistente ou desconhecido MUST bloquear inferência. Runtimes não selecionados MUST NOT ser exigidos.
+### Requirement: Update preserves verified selection
+An update without explicit agents SHALL reuse the established selection with proven origin/ownership, including manifest OpenCode legacy. Explicit agents SHALL extend the selection, never silently disable previous integrations. Inconsistent or unknown state MUST block inference. Unselected Runtimes MUST NOT be required.
 
-#### Scenario: Codex somente recebe atualização sem flags
-- **WHEN** uma instalação comprovada contém somente Codex e a pessoa executa atualização sem selecionar agentes
-- **THEN** somente Codex é mantido, sem dependência em OpenCode ou nova configuração deste
+#### Scenario: Codex only gets update without flags
+- **WHEN** a proven installation contains only Codex and the person performs update without selecting agents
+- **THEN** Codex only is maintained, without OpenCode dependency or new configuration of this
 
-#### Scenario: Instalação OpenCode legada
-- **WHEN** manifesto legado, pacote e orientação OpenCode correspondem à origem verificável
-- **THEN** a atualização reconhece OpenCode como seleção anterior, preserva instruções não gerenciadas e mantém sua integração
+#### Scenario: Legacy OpenCode Installation
+- **WHEN** manifest legacy, package and OpenCode orientation match verifiable origin
+- **THEN** the update recognizes OpenCode as a previous selection, preserves unmanaged instructions, and retains the OpenCode integration
 
-#### Scenario: Acrescentar segundo agente na mesma revisão
-- **WHEN** uma instalação íntegra recebe seleção explícita do segundo agente sem mudar a revisão
-- **THEN** ambas integrações permanecem disponíveis usando o mesmo pacote imutável, sem conflito de manifesto nem reescrita do snapshot
+#### Scenario: Add second agent to same review
+- **WHEN** an integral installation receives explicit selection of the second agent without changing the review
+- **THEN** both integrations remain available using the same immutable package, no manifest conflict or snapshot rewrite.
 
-#### Scenario: Update com subconjunto explícito
-- **WHEN** ambos estão instalados e a atualização informa apenas Codex
-- **THEN** a seleção efetiva mantém ambos, informa a união e não remove OpenCode
+#### Scenario: Update with explicit subset
+- **WHEN** both are installed and the update informs only Codex
+- **THEN** effective selection maintains both, informs the union and does not remove OpenCode
 
-#### Scenario: Registro de seleção adulterado
-- **WHEN** seleção, caminhos, orientação, links ou manifesto não têm correspondência comprovável
-- **THEN** a atualização bloqueia com diagnóstico antes de tomar posse ou alterar a instalação anterior
+#### Scenario: Check-in of adulterated selection
+- **WHEN** selection, paths, orientation, links or manifest do not have probable correspondence
+- **THEN** update blocks with diagnosis before taking possession or change the previous installation
 
-### Requirement: Transação de integração multiagente
-A atualização SHALL validar todos os destinos, origens e capacidades da seleção efetiva antes de publicar. Falha em qualquer integração SHALL preservar revisão ativa, seleção, links, orientação e launcher anteriores. MUST NOT deixar outra integração apontando silenciosamente para estado parcialmente publicado nem remover conteúdo desconhecido.
+### Requirement: Transactional integration across agents
+The update SHALL validate all destinations, origins and capabilities of the effective selection before publishing. Failure in any integration SHALL preserve active review, selection, links, orientation and previous launcher. MUST NOT leave another integration silently pointing to partially published state or remove unknown content.
 
-#### Scenario: Falha após preparar uma integração
-- **WHEN** uma falha é injetada após skills, orientação, launcher ou antes da ativação com ambos selecionados
-- **THEN** a instalação anterior de cada agente continua funcional e preparações gerenciadas são revertidas, com falha explícita
+#### Scenario: Failed after preparing integration
+- **WHEN** a failure is injected after skills, orientation, launcher or before activation with both selected
+- **THEN** the previous installation of each agent remains functional and managed preparations are reversed, with explicit failure of the agent.
 
-#### Scenario: Colisão em somente um agente
-- **WHEN** um caminho Codex ou OpenCode contém skill desconhecida/personalizada
-- **THEN** a atualização não publica para o outro agente, preserva todos os conteúdos e informa o caminho conflitante
+#### Scenario: Collision in only one agent
+- **WHEN** a Codex or OpenCode path contains unknown/personalized skill
+- **THEN** the update does not publish to the other agent, preserves all the contents and informs the conflicting path to the
 
-#### Scenario: Versão ou registro anterior alterado
-- **WHEN** bytes, modos, origem, inventário, caminhos ou ownership divergem do baseline confiável
-- **THEN** a tentativa bloqueia sem aceitar manifesto autoafirmado como prova nem sobrescrever conteúdo para reparar
+#### Scenario: Previous version or record changed
+- **WHEN** bytes, modes, origin, inventory, paths or ownership diverge from reliable baseline
+- **THEN** the attempt blocks without accepting self-confirmed manifest as proof or overwriting content to repair
 
-### Requirement: Diagnóstico nos caminhos efetivos de cada agente
-O fluxo SHALL diagnosticar colisões globais e sombras locais nos caminhos documentados do agente selecionado. MUST preservar arquivos desconhecidos/configurações/credenciais e limitar reconciliação local ao projeto e caminhos explicitamente autorizados com baseline comprovado. Relatório SHALL distinguir pacote, seleção, integração e prova de runtime.
+### Requirement: Diagnosis at each agent's effective paths
+The flow SHALL diagnose global collisions and local shadows on the documented paths of the selected agent. It MUST preserve unknown files/configurations/credentials and limit local reconciliation to the project and explicitly authorized paths with proven baseline. Report SHALL distinguish package, selection, integration and runtime proof.
 
-#### Scenario: Codex com skill local ou global homônima
-- **WHEN** há skill nativa homônima, configuração que a desabilita ou orientação global sombreada
-- **THEN** a ferramenta informa precedência/ambiguidade e ação necessária, preserva personalização e não declara descoberta efetiva sem prova
+#### Scenario: Codex with local skill or global homonymous
+- **WHEN** there is native skill homonymous, configuration that disables it or shadowed global orientation
+- **THEN** the tool informs precedence/ambiguity and necessary action, preserves personalization and does not declare effective discovery without proof.
 
-#### Scenario: Migração skills.sh autorizada
-- **WHEN** uma entrada em conflito tem origem e bytes comprovados e migração explicitamente autorizada para aquela entrada
-- **THEN** somente essa entrada é migrada com backup e rollback, mantendo as mesmas recusas de symlink ancestral e filesystem divergente
+#### Scenario: Authorized migration skills.sh
+- **WHEN** an entry into conflict has proven origin and bytes and explicitly authorized migration to that entry
+- **THEN** only this entry is migrated with backup and rollback, keeping the same refusals of ancestral symlink and divergent filesystem
 
-#### Scenario: Projeto não inspecionado
-- **WHEN** o pacote global é atualizado sem opt-in de reconciliação local
-- **THEN** nenhuma cópia de projeto é alterada e nenhuma migração de projeto fechado é alegada
+#### Scenario: Project not inspected
+- **WHEN** the global package is updated without opt-in local reconciliation
+- **THEN** no project copy is changed and no closed project migration is claimed
 
-### Requirement: Seleção atravessa entradas públicas verificadas
-As entradas públicas de instalação e atualização SHALL encaminhar a seleção efetiva sem perda ou interpretação por shell e verificar os caminhos de cada integração selecionada. SHALL preservar pin literal de instalador A em launcher B e as garantias existentes da cadeia de confiança.
+### Requirement: Selection through verified public entry points
+The public installation and update entries SHALL forward the effective selection without loss or interpretation by shell and check the paths of each selected integration. SHALL preserve literal installer pin A in Launcher B and the existing guarantees of the trust chain.
 
-#### Scenario: Fluxos públicos das três seleções
-- **WHEN** instalação e atualização documentadas são exercitadas em HOME/PATH descartáveis com Codex, OpenCode ou ambos
-- **THEN** SHA/digest de A são verificados antes de executar, a seleção é mantida, o pacote solicitado fica ativo e o launcher global executa seus módulos
+#### Scenario: Public flows of the three selections
+- **WHEN** documented installation and update are exercised in HOME/PATH disposable with Codex, OpenCode or both
+- **THEN** SHA/digest of A are checked before running, the selection is maintained, the requested package is active and the global launcher executes its modules
 
-#### Scenario: Download adulterado
-- **WHEN** os bytes de A não correspondem ao digest literal em B
-- **THEN** nenhuma seleção é instalada e o instalador não executa, preservando a instalação anterior
+#### Scenario: Download adulterated
+- **WHEN** the bytes of A do not match the literal digest in B
+- **THEN** no selection is installed and the installer does not run, preserving the previous installation
