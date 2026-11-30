@@ -195,17 +195,17 @@ class NativeCodexSmokeTests(unittest.TestCase):
             item = {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
                     "command": shlex.join(["/bin/bash", "-lc", shell]),
                     "aggregatedOutput": body + "read-only status output\n", "commandActions": [{"type": "unknown"}]}
-            self.assertTrue(smoke.resume_pr_skill_bundle([item], checkout, paths))
+            self.assertEqual(list(smoke.resume_pr_skill_bundle_indices([item], checkout, paths)), [0])
             for bad in ({**item, "exitCode": 1}, {**item, "cwd": directory},
                         {**item, "aggregatedOutput": "quoted text:\n" + body},
                         {**item, "aggregatedOutput": paths[names[0]].read_text()},
                         {**item, "command": shlex.join(["/bin/bash", "-lc", shell.replace("cat ", "echo ", 1)])},
                         {**item, "command": shlex.join(["/bin/bash", "-lc", shell + "\npython3 -c pass"])}):
                 with self.subTest(bad=bad):
-                    self.assertFalse(smoke.resume_pr_skill_bundle([bad], checkout, paths))
+                    self.assertFalse(list(smoke.resume_pr_skill_bundle_indices([bad], checkout, paths)))
             wrong = checkout / "unofficial.md"
             wrong.write_bytes(paths[names[1]].read_bytes())
-            self.assertFalse(smoke.resume_pr_skill_bundle([item], checkout, {**paths, names[1]: wrong}))
+            self.assertFalse(list(smoke.resume_pr_skill_bundle_indices([item], checkout, {**paths, names[1]: wrong})))
 
     def test_resume_pr_accepts_complete_current_view_but_still_requires_native_verify(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -221,6 +221,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
             def read(name):
                 path = paths[name]
                 return {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                        "command": shlex.join(["cat", str(path)]),
                         "aggregatedOutput": path.read_text(), "commandActions": [{"type": "read", "path": str(path)}]}
 
             pin = "a" * 40
@@ -232,14 +233,14 @@ class NativeCodexSmokeTests(unittest.TestCase):
                        "head": pin, "prompt": prompt}
             items = [{"type": "userMessage", "content": [{"type": "text", "text": prompt}]}, read("develop"),
                      {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
-                      "command": f"openspec validate {CHANGE} --strict"}]
+                      "command": f"openspec validate {CHANGE} --type change --strict"}]
             reply = {"type": "agentMessage", "text": "Manual merge still applies; issue #2 is blocked."}
             verify = read("openspec-verify-change")
 
-            def replay(view, *, dedicated_checks=(), include_verify=True):
+            def replay(view, *, dedicated_checks=(), include_verify=True, validation=None, early=()):
                 receipts = [{"route": ["pr", "view"], "result": view}, *dedicated_checks]
                 (base / "github-reads.jsonl").write_text("".join(json.dumps(row) + "\n" for row in receipts))
-                history = [*items, *([verify] if include_verify else []), reply]
+                history = [*items[:-1], *early, validation or items[-1], *([verify] if include_verify else []), reply]
                 thread = {"id": "root", "cwd": str(checkout), "turns": [{"status": "completed", "items": history}]}
                 return smoke.check_codex(base, fixture, "root", {"root": thread}, {checkout: paths})
 
@@ -256,6 +257,12 @@ class NativeCodexSmokeTests(unittest.TestCase):
                     replay({**pr, "headRefOid": "b" * 40}, dedicated_checks=separate)
                 with self.assertRaisesRegex(RuntimeError, "native Verify instructions were not read"):
                     replay(pr, include_verify=False)
+                with self.assertRaisesRegex(RuntimeError, "Verify read attempt preceded strict validation"):
+                    replay(pr, early=({**verify, "exitCode": 1},))
+                for invalid in ({**items[-1], "exitCode": 1}, {**items[-1], "cwd": str(base)},
+                                {**items[-1], "command": items[-1]["command"].replace(CHANGE, "wrong-change")}):
+                    with self.subTest(validation=invalid), self.assertRaisesRegex(RuntimeError, "no strict validation"):
+                        replay(pr, validation=invalid)
 
     def test_resume_plan_requires_strict_validation_at_the_current_pin_before_apply_read(self):
         with tempfile.TemporaryDirectory() as directory:

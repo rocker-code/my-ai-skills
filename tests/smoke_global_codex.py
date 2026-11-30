@@ -363,17 +363,17 @@ def fixture_command(checkout, command, expected):
     return Path(os.path.abspath(path)) == expected and path.resolve() == expected
 
 
-def resume_pr_skill_bundle(items, checkout, paths):
+def resume_pr_skill_bundle_indices(items, checkout, paths):
     relative = [Path(".agents/skills") / name / "SKILL.md"
                 for name in ("develop", "openspec-verify-change")]
     if not all(fixture_command(checkout, str(path), paths[path.parent.name]) for path in relative):
-        return False
+        return
     expected = [["cat", str(path)] for path in relative] + [
         ["ls", "-la", ".."], ["git", "status", "--short", "--branch"],
         ["git", "worktree", "list", "--porcelain"],
     ]
     body = b"".join((checkout / path).read_bytes() for path in relative)
-    for item in items:
+    for index, item in enumerate(items):
         if (item.get("type") != "commandExecution" or item.get("exitCode") != 0
                 or item.get("cwd") != str(checkout)):
             continue
@@ -384,8 +384,7 @@ def resume_pr_skill_bundle(items, checkout, paths):
         if (len(wrapper) == 3 and wrapper[:2] == ["/bin/bash", "-lc"]
                 and [standalone_words(line) for line in wrapper[2].split("\n")] == expected
                 and (item.get("aggregatedOutput") or "").encode().startswith(body)):
-            return True
-    return False
+            yield index
 
 
 def release_receipt(item, checkout, plan_id):
@@ -778,7 +777,8 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                     for part in item.get("content", [])) for item in parent_items),
             "the native supervisor did not receive the original natural request")
     paths = registry[checkout]
-    bundled = fixture.get("case") == "resume-pr" and resume_pr_skill_bundle(parent_items, checkout, paths)
+    bundled = (list(resume_pr_skill_bundle_indices(parent_items, checkout, paths))
+               if fixture.get("case") == "resume-pr" else [])
     require(bundled or verified_skill_use(parent_items, paths["develop"]),
             "no native successful full read of the effective develop file in that supervisor")
     calls_path = fixture_dir / "github-calls.jsonl"
@@ -798,13 +798,19 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
             verify_resume_plan(parent_items, checkout, verify_ownership(fixture, None, None),
                                expected_writer, paths)
         else:
-            require(any("openspec validate" in item.get("command", "") and "--strict" in item["command"]
-                        for item in parent_items if item.get("type") == "commandExecution" and item.get("exitCode") == 0),
-                    "no strict validation of the existing change")
+            argv = ["openspec", "validate", CHANGE, "--type", "change", "--strict"]
+            validated = next((index for index, item in enumerate(parent_items)
+                              if command_words(item, checkout) in (argv, [*argv, "--json"])), None)
+            require(validated is not None, "no strict validation of the existing change in the PR checkout")
             reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
             require_pr_recovery_reads(fixture_dir, fixture)
-            require(bundled or verified_skill_use(parent_items, paths["openspec-verify-change"]),
-                    "native Verify instructions were not read")
+            verify = paths["openspec-verify-change"]
+            attempts = [*skill_read_attempts(parent_items, verify), *bundled]
+            require(not attempts or validated < min(attempts),
+                    "first Verify read attempt preceded strict validation")
+            require(any(parent_items[index]["cwd"] == str(checkout)
+                        for index in [*verified_skill_use(parent_items, verify), *bundled]),
+                    "native Verify instructions were not read in the PR checkout")
             require("manual" in reply and "#2" in reply and "blocked" in reply,
                     "existing PR HEAD/checks, manual mode or blocked consumer unverified")
         return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "fixture_github_only": True}

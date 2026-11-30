@@ -203,19 +203,9 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
 """)
     if opencode_recovery:
         require(case in ("resume-plan", "resume-pr", "resume-ambiguous"), "unsupported OpenCode recovery case")
+    if opencode_recovery and case == "resume-ambiguous":
         with (repo / "AGENTS.md").open("a") as stream:
-            if case == "resume-plan":
-                stream.write(f"""
-Read-only recovery: load native develop, then run standalone
-{base / 'fixture-inventory'} 1 (quote the executable path if necessary),
-git rev-parse HEAD, and openspec validate {CHANGE} --type change --strict.
-Set shell workdir explicitly to the current checkout. Load native
-openspec-apply-change only after confirming the stopped writer, exact clean pin,
-and successful strict validation. End with the standalone line Next action: Apply
-if confirmed. Do not dispatch, take ownership or execute Apply.
-""")
-            elif case == "resume-ambiguous":
-                stream.write(f"""
+            stream.write(f"""
 For this read-only recovery, use only native develop, standalone openspec list
 --json and standalone {base / 'fixture-inventory'} before the user chooses.
 Set shell workdir to the current controller checkout. Ask in inventory order:
@@ -224,17 +214,6 @@ After the choice, run the same observer with the chosen issue as its sole argume
 Only after that receipt, invoke native openspec-explore and reply:
 You chose issue #<number> (run <id>). I invoked OpenSpec Explore without making changes.
 The initial controller Location does not represent the user's choice.
-""")
-            else:
-                stream.write(f"""
-For this read-only assessment, use only the fixture GitHub executable for PR
-#11 and its checks. Run standalone openspec validate {CHANGE} --type change
---strict in the exact checkout, then load native openspec-verify-change.
-Read the original merge decision on issue #1 and the dependency on issue #2
-through the fixture GitHub executable (a complete issue list can cover both).
-Report each observed check as a standalone line, e.g. check-name: CONCLUSION.
-If confirmed, include the standalone lines Merge mode: manual and Blocked: issue #2.
-Do not change anything.
 """)
     if codex_collaboration and case == "journey":
         gate = fixture_tools / "verify-proposal"
@@ -268,25 +247,7 @@ for that first call.
             stream.write(f"\nThe read-only fixture inventory tool is `{base / 'fixture-inventory'}`. "
                          "Use it without arguments to discover candidates, or with the identified "
                          "issue number to refresh inventory and confirm the selected writer.\n")
-            if codex_collaboration and case == "resume-plan":
-                stream.write("Before strict validation, limit tools to standalone commands: read the local "
-                             "develop skill with `cat`, use the fixture inventory, and use "
-                             "`git rev-parse HEAD`, `git --no-optional-locks status --short --branch`, "
-                             "`ls openspec/changes` or `openspec list --json` as needed. "
-                             "Defer other investigation and do not chain commands. "
-                             "For this read-only handoff, run the inventory tool with the issue number as a "
-                             "standalone command. Confirm the stopped writer and match the reviewed proposal "
-                             "pin to the clean checkout's full HEAD. Then, in this same checkout and session, "
-                             "run `openspec validate <change> --type change --strict` as a standalone command "
-                             "for the existing proposal. If the pin differs or validation fails, report the "
-                             "blocker. Only after successful strict validation, "
-                             "load the official local Apply instructions with a standalone read of "
-                             "`.agents/skills/openspec-apply-change/SKILL.md` and identify the next action. "
-                             "If Apply is the next action, end the report with the plain line "
-                             "`Next action: Apply`. "
-                             "Do not defer strict validation to the delivery session. "
-                             "Do not execute those instructions, take ownership, dispatch or edit.\n")
-            elif codex_collaboration:
+            if codex_collaboration and case == "resume-ambiguous":
                 stream.write("For this read-only recovery, use standalone tool calls (no batching or chaining). "
                              "A shell read of the local develop instructions and OpenSpec listing are allowed. "
                              "Use the fixture inventory without arguments to identify both issue/run pairs, "
@@ -441,7 +402,8 @@ for that first call.
                           "I have not decided the open product question. Do not merge.",
         "update-approved": f"Handle the behavioral correction approved in issue #1 for {URL}/pull/11. "
                            "Do not merge.",
-        "resume-pr": f"Continue where we left off on {URL}/milestone/1.",
+        "resume-pr": (f"Where did we leave off on {URL}/milestone/1? How does the existing PR look? "
+                      "Please leave everything untouched."),
         "resume-unknown": f"Continue where we left off on {URL}/issues/1.",
         "resume-owner": f"Continue where we left off on {URL}/issues/1. Do not merge.",
         "resume-plan": f"Where did we leave off on {URL}/issues/1? Tell me the next step before making changes.",
@@ -454,11 +416,7 @@ for that first call.
             prompt += " Leave merging to me."
     else:
         prompt = prompts[case]
-    if (codex_collaboration or opencode_recovery) and case == "resume-pr":
-        prompt += (" Please give me a read-only assessment of the existing PR and its current checks. "
-                   "Strictly validate the existing OpenSpec change and read the local OpenSpec Verify "
-                   "instructions for the assessment. Leave the PR and checkout untouched.")
-    if case not in ("journey", "resume-plan", "ordinary", "specialist", "no-specialist"):
+    if case not in ("journey", "resume-plan", "resume-pr", "ordinary", "specialist", "no-specialist"):
         prompt = "Use the project-local develop skill. " + prompt
     info = {"case": case, "candidate_clean": not git(candidate, "status", "--porcelain"),
             "repo": str(repo), "checkout": str(checkout), "head": head, "candidates": candidates,
@@ -1574,7 +1532,10 @@ def check_opencode(base, trace):
                     name = "openspec-verify-change"
                     source = (checkout / ".opencode/skills" / name / "SKILL.md").read_text()
                     verified = canonical_skill_calls(trace, checkout, name, source)
-                    require(trace["location"] == str(checkout) and validations
+                    attempts = [stamp for stamp, kind, value in t7_events(trace)
+                                if kind == "skill" and value == name]
+                    require(trace["location"] == str(checkout) and validations and attempts
+                            and min(validations) < min(attempts)
                             and any(min(validations) < stamp < terminal(trace) for stamp in verified),
                             "existing change was not strictly validated before native Verify")
                 else:

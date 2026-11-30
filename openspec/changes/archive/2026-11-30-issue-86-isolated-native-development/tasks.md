@@ -34,9 +34,9 @@ T1 (2.2) e T5 (2.3): execução com modelo nativo e GitHub de fixture. O replay 
 | OpenCode T1, mesma jornada | `d80aaa4d30b1b1934298644866fd96a3c955a6f6` | UNVERIFIED no original; replay PASS em `eca8e9c263956c275fa02f0895c21994230ed23e`. |
 | Codex #61 T1 → #86 T5, `resume-plan` | `9280d2bf95d8c2d22fd7ccb42abdb0f522a478ad` | PASS nativo: writer parado, pin validado e Apply identificado, sem escrita. |
 | OpenCode #61 T1 → #86 T5, `resume-plan` | `8ba945c782c7f3539a8b7a71887dbb032d27a241` | PASS nativo em rodada separada; a rodada anterior permanece UNVERIFIED. |
-| Codex #61 T5 → #86 T5, `resume-pr` | `d80aaa4d30b1b1934298644866fd96a3c955a6f6` | UNVERIFIED no original; replay PASS em `156bebb818bb9ee29cea5f6245159eee8d417f8d`. |
+| Codex #61 T5 → #86 T5, `resume-pr` | `d80aaa4d30b1b1934298644866fd96a3c955a6f6` | FAILED no recibo original (diagnóstico UNVERIFIED); replay PASS em `156bebb818bb9ee29cea5f6245159eee8d417f8d`. |
 | OpenCode #61 T5 → #86 T5, `resume-pr` | `8ba945c782c7f3539a8b7a71887dbb032d27a241` | UNVERIFIED no original; replay PASS em `1bca164ee2b326c83aa9b16a49a57758b7cbecca`. |
-| Codex #61 T7 → #86 T5, recuperação ambígua | `592019401053ada8669caf2c95c2648dafbe33a9` | UNVERIFIED no original; replay PASS em `ac423379bc880dcb88e1a1fbe7357e2aec8f302f`. |
+| Codex #61 T7 → #86 T5, recuperação ambígua | `592019401053ada8669caf2c95c2648dafbe33a9` | FAILED no recibo original (diagnóstico UNVERIFIED); replay PASS em `ac423379bc880dcb88e1a1fbe7357e2aec8f302f`. |
 | OpenCode #61 T7 → #86 T5, recuperação ambígua | `d7efd531a76848cf25fea1c94f3e90ddcd61bfc5` | PASS nativo: escolha neutra, reinventário e validação do writer, Explore canônico no mesmo ID e snapshots intactos. |
 
 - **2.5, preflight sem inferência:** catálogo e origem da skill, permissões nativas, isolamento e rota autorizada foram verificados antes das rodadas. Codex usou a rota nativa ChatGPT; OpenCode usou a integração Responses na rota de assinatura. Os recibos originais preservam os IDs, hashes e decisões de permissão.

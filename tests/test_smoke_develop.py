@@ -12,10 +12,27 @@ import unittest
 from smoke_develop import (archive_receipt, canonical_archive_calls, check_archived_delivery, check_opencode, check_t7,
                            command_calls, exact_delivery_suite, exact_planning_validation,
                            git, native_skill_calls, recovery_snapshot, reject_retired_calls, t7_inventory_time,
-                           recovery_validation, require_pr_issue_facts, resume_plan_read, unknown_merge_held, write)
+                           recovery_validation, require_pr_issue_facts, resume_plan_read, setup, unknown_merge_held, write)
 
 
 class NativeSkillReceiptTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("openspec"), "the native OpenSpec CLI is required for this fixture")
+    def test_recovery_fixture_does_not_supply_the_skill_workflow(self):
+        with TemporaryDirectory() as directory:
+            for case in ("resume-plan", "resume-pr"):
+                rendered = []
+                for runtime in ("opencode", "codex"):
+                    with self.subTest(case=case, runtime=runtime):
+                        base = Path(directory) / f"{case}-{runtime}"
+                        fixture = setup(base, case, opencode_recovery=runtime == "opencode",
+                                        codex_collaboration=runtime == "codex")
+                        context = (Path(fixture["checkout"]) / "AGENTS.md").read_text()
+                        rendered.append((fixture["prompt"], context.replace(str(base), "<fixture>")))
+                        for directive in ("openspec validate", "--strict", "openspec-apply-change",
+                                          "openspec-verify-change", "Next action: Apply"):
+                            self.assertNotIn(directive, fixture["prompt"] + context)
+                self.assertEqual(*rendered)
+
     def test_direct_skill_event_requires_unique_effective_body(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
