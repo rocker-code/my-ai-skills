@@ -1,28 +1,32 @@
 # AI Engineering Workflow
 
-Português (Brasil) · [English](README.en.md)
+English · [Português (Brasil)](README.pt-BR.md)
 
-Skills para levar issues do GitHub até um PR testado com OpenSpec.
+Skills for turning GitHub issues into tested pull requests with OpenSpec.
 
-## Instalar ou atualizar
+## Install or update
 
 ```bash
 npx skills add rocker-code/my-ai-skills -g -a opencode -a codex -s '*'
 ```
 
-Repita o mesmo comando para atualizar. Mantenha apenas os `-a` dos agentes que você usa. Veja o [guia de configuração](docs/setup.md) para Claude Code, Google Gemini CLI e pré-requisitos.
+Run the same command to update. Keep only the `-a` flags for the agents you use. See the [setup guide](docs/setup.en.md) for Claude Code, Google Gemini CLI, and prerequisites.
 
-## Usar
+## Use
 
-Para executar o fluxo completo com `develop`, abra `opencode` ou `codex` na pasta do projeto e peça:
+For the full `develop` workflow, open `opencode` or `codex` in your project and ask:
 
-| Quero | O que digitar |
+| Task | What to type |
 |---|---|
-| Implementar uma issue | `Cuide da issue: <URL>` |
-| Desenvolver um milestone, uma issue por vez | `Cuide deste milestone: <URL>` |
-| Fazer o merge do PR manualmente | `Cuide da issue: <URL>, sem merge` |
-| Retomar um trabalho interrompido | `Continue de onde parou` |
+| Implement an issue | `Handle this issue: <URL>` |
+| Run a milestone one issue at a time | `Handle this milestone: <URL>` |
+| Merge the PR manually | `Handle this issue: <URL>, no merge` |
+| Resume an interrupted run | `Continue where you left off` |
 
-Para retomar, abra uma nova sessão na worktree em que a issue estava sendo executada.
+To resume, open a new session in the worktree where the issue was running.
 
-[Guia do fluxo](https://github.com/rocker-code/my-ai-skills/wiki/Guia-do-fluxo) · [Configuração de agentes Web](docs/setup.md#agentes-web) · [Changelog](CHANGELOG.md)
+## How it works
+
+![From the Web agent conversation and GitHub issue to OpenSpec planning, implementation, verification, and merge.](docs/images/fluxo-my-ai-skills.en.svg)
+
+[Workflow guide](https://github.com/rocker-code/my-ai-skills/wiki/Workflow-guide) · [Web agent setup](docs/setup.en.md#web-agents) · [Changelog](CHANGELOG.md)
