@@ -32,7 +32,7 @@ Run the installer directly from GitHub:
 curl -fsSL https://raw.githubusercontent.com/rocker-code/my-ai-skills/main/scripts/install.sh | sh -s -- --agent opencode
 ```
 
-The script installs the latest `main` revision. It downloads the **installer** from immutable commit `7c4cfb4433c4f56b9af463759e8215174b5b9663`, verifies SHA-256 `93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f`, and then installs the current revision, including the global `worktree-reservation` command.
+The script installs the latest `main` revision. It downloads the **installer** from immutable commit `d1c9f27d757e62e2cab82f156b10fad25dda3574`, verifies SHA-256 `92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310`, and then installs the current revision, including the global `worktree-reservation` command.
 That commit must remain an ancestor of `main`: integrate this PR with a **merge commit**, never squash/rebase, so the launcher and its pinned object are published together. If `curl` fails, it reports the error, but the pipeline may still report success without installing anything. **This check does not verify the launcher itself when fetched from `main`**: review [its code](scripts/install.sh) before running it, or use the [verified entrypoint](#verified-entrypoint) below for stronger assurance.
 
 To **update to the latest `main` revision**, run this only when you want an update:
@@ -61,9 +61,9 @@ To avoid executing a mutable launcher, check the provenance of the literal SHA/d
 
 ```bash
 ( tmp=$(mktemp) && trap 'rm -f "$tmp"' EXIT &&
-  curl -fsSL 'https://raw.githubusercontent.com/rocker-code/my-ai-skills/7c4cfb4433c4f56b9af463759e8215174b5b9663/scripts/install-global' -o "$tmp" &&
-  python3 -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2] else 1)' "$tmp" '93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f' &&
-  python3 "$tmp" --revision 7c4cfb4433c4f56b9af463759e8215174b5b9663 --agent codex )
+  curl -fsSL 'https://raw.githubusercontent.com/rocker-code/my-ai-skills/d1c9f27d757e62e2cab82f156b10fad25dda3574/scripts/install-global' -o "$tmp" &&
+  python3 -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2] else 1)' "$tmp" '92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310' &&
+  python3 "$tmp" --revision d1c9f27d757e62e2cab82f156b10fad25dda3574 --agent codex )
 ```
 
 ## Configure the Web agent project

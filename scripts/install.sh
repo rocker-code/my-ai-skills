@@ -3,8 +3,8 @@
 # This cannot verify the launcher itself when it is fetched and piped to sh.
 set -eu
 
-entry_revision=7c4cfb4433c4f56b9af463759e8215174b5b9663
-entry_sha256=93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f
+entry_revision=d1c9f27d757e62e2cab82f156b10fad25dda3574
+entry_sha256=92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310
 
 resolve_main() (
     ref=refs/heads/main

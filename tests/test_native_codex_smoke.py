@@ -96,7 +96,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
         policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()
         for phrase in ("without `resume`, `fork`", "thread/session ID",
                        "Reject another worker's callback", "same selected CLI",
-                       "never\nlive chat history", "At most one active issue"):
+                       "never\nlive chat history", "Do not Explore, Propose or otherwise start the next issue"):
             self.assertIn(phrase, policy)
 
 

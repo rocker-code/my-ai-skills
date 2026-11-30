@@ -15,25 +15,15 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCES = {
-    "resume-workflow": ("protocol/WORKTREES.md", "protocol/TEST_STRATEGY.md", "protocol/INCREMENTAL_DELIVERY.md"),
-    "contract-handoff": ("templates/github/integration-contract.md",),
-    "milestone-orchestrator": ("protocol/AI_WORKFLOW.md", "protocol/WORKTREES.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "milestone-progress": ("protocol/AI_WORKFLOW.md", "protocol/WORKTREES.md"),
-    "implement-issue": ("protocol/WORKTREES.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "apply-issue": ("protocol/WORKTREES.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "prepare-pr": ("protocol/WORKTREES.md", "templates/pull-request.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "github-resolution": ("protocol/WORKTREES.md", "protocol/CI_PERFORMANCE.md"),
-    "address-pr-review": ("protocol/WORKTREES.md", "protocol/TEST_STRATEGY.md"),
-    "post-pr-audit": ("protocol/REVIEW_POLICY.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "pr-audit": ("protocol/REVIEW_POLICY.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
-    "resolve-questions": ("templates/github/decision.md",),
+    "develop": ("protocol/AI_WORKFLOW.md", "protocol/WORKTREES.md",
+                "protocol/TEST_STRATEGY.md", "protocol/REVIEW_POLICY.md",
+                "protocol/CI_PERFORMANCE.md", "templates/pull-request.md",
+                "templates/github/integration-contract.md"),
     "create-issue": ("protocol/ISSUE_AUTHORING.md", "protocol/VISUAL_ARTIFACTS.md", "protocol/INCREMENTAL_DELIVERY.md"),
     "refine-issue": ("protocol/ISSUE_AUTHORING.md", "protocol/VISUAL_ARTIFACTS.md", "protocol/INCREMENTAL_DELIVERY.md"),
-    "kaizen": ("protocol/CI_PERFORMANCE.md",),
-    "ci-performance-audit": ("protocol/CI_PERFORMANCE.md",),
-    "optimize-ci": ("protocol/CI_PERFORMANCE.md", "skills/ci-performance-audit/references/magento.md"),
-    "openspec-workflow": ("protocol/TEST_STRATEGY.md", "protocol/AI_WORKFLOW.md", "protocol/WORKTREES.md"),
 }
+CANONICAL_SKILLS = {"create-issue", "refine-issue", "develop", "solution-review",
+                    "simplify", "update-changelog"}
 
 
 def digest_tree(directory):
@@ -111,7 +101,7 @@ class DistributionTests(unittest.TestCase):
                 (root / (name + ".py")).write_text(
                     f"from pathlib import Path\nPath({str(sentinel)!r}).touch()\nraise RuntimeError('shadow')\n")
             config = root / "config.toml"
-            config.write_text('skills.config = [{name="apply-issue",enabled=false}]\n')
+            config.write_text('skills.config = [{name="develop",enabled=false}]\n')
             runner = """
 import importlib.machinery, sys
 from pathlib import Path
@@ -145,6 +135,23 @@ assert not list(Path(sys.argv[3]).glob("my-ai-skills-tomli-*"))
     def run_sync(self, root):
         return subprocess.run(["bash", str(root / "scripts/sync-skill-references")],
                               capture_output=True, text=True, timeout=30)
+
+    def test_catalog_and_local_reference_links(self):
+        import re
+
+        paths = list((ROOT / "skills").glob("*/SKILL.md"))
+        self.assertEqual({path.parent.name for path in paths}, CANONICAL_SKILLS)
+        paths.extend([ROOT / "README.md", ROOT / "README.en.md", *list((ROOT / "protocol").glob("*.md"))])
+        for document in paths:
+            for destination in re.findall(r"\]\(([^\s)#]+)(?:#[^)]*)?\)", document.read_text()):
+                if destination.startswith(("https://", "http://", "mailto:")):
+                    continue
+                with self.subTest(document=document.name, destination=destination):
+                    self.assertTrue((document.parent / destination).exists())
+        for skill in CANONICAL_SKILLS:
+            directory = ROOT / "skills" / skill / "references"
+            self.assertEqual({path.name for path in directory.glob("*")},
+                             {Path(path).name for path in REFERENCES.get(skill, ())})
 
     def test_sync_twice_is_idempotent_and_matches_sources(self):
         with tempfile.TemporaryDirectory() as directory:
