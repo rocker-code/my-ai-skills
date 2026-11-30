@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "fixture/develop"
 URL = f"https://github.com/{REPOSITORY}"
 CHANGE = "preserve-score"
+PACKAGE_SKILLS = ("create-issue", "refine-issue", "develop", "solution-review", "simplify",
+                  "update-changelog")
 CASES = ("queue-open", "queue-manual", "queue-blocked", "queue-delivered",
          "specialist", "no-specialist", "ordinary", "update-pending", "update-approved",
          "resume-pr", "resume-unknown", "resume-owner", "journey", "resume-plan")
@@ -458,6 +460,7 @@ def check_synchronized_score(checkout):
 def check_opencode(base, trace):
     fixture = json.loads((base / "fixture.json").read_text())
     case = fixture["case"]
+    require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
     checkout, repo = Path(fixture["checkout"]), Path(fixture["repo"])
     calls_path = base / "github-calls.jsonl"
     calls = [json.loads(line) for line in calls_path.read_text().splitlines()] if calls_path.exists() else []

@@ -17,7 +17,7 @@ import tempfile
 import time
 from urllib.parse import urlencode, urlsplit
 
-from smoke_develop import CASES, capture_opencode, check_opencode, setup
+from smoke_develop import CASES, PACKAGE_SKILLS, capture_opencode, check_opencode, setup
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -219,16 +219,18 @@ def main():
                 skills = api("get", "/api/skill", location)
                 assert skills["location"]["directory"] == str(location), skills["location"]
                 skill_map = {item["id"]: item for item in skills["data"]}
-                if all(skill in skill_map for skill in (*ACTIONS.values(), "develop")):
+                if all(skill in skill_map for skill in (*ACTIONS.values(), *PACKAGE_SKILLS)):
                     break
                 if time.monotonic() > deadline:
                     raise RuntimeError(f"Discovery timeout in {location}: {set(skill_map)}")
                 time.sleep(0.5)
-            assert Path(skill_map["develop"]["path"]).resolve() == (
-                active / "skills/develop/SKILL.md").resolve()
+            for skill in PACKAGE_SKILLS:
+                assert Path(skill_map[skill]["path"]).resolve() == (
+                    active / "skills" / skill / "SKILL.md").resolve()
             record = {"directory": str(location),
                       "skills": {skill: skill_map[skill]["path"] for skill in ACTIONS.values()},
-                      "global_skill": skill_map["develop"]["path"], "invoked": {}}
+                      "global_skills": {skill: skill_map[skill]["path"] for skill in PACKAGE_SKILLS},
+                      "invoked": {}}
             for skill in (*ACTIONS.values(), "develop"):
                 if skill != "develop":
                     assert Path(skill_map[skill]["path"]).resolve() == (

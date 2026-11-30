@@ -18,7 +18,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from smoke_develop import check_synchronized_score, git, require, setup, verify_ownership
+from smoke_develop import PACKAGE_SKILLS, check_synchronized_score, git, require, setup, verify_ownership
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -207,6 +207,7 @@ def verified_skill_use(items, path):
 
 def check_codex(fixture_dir, fixture, root_id, threads, registry):
     """Require native provenance and resulting actions; free-form summaries are not proof."""
+    require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
     checkout = Path(fixture["checkout"])
     root = threads[root_id]
     require(root["cwd"] == str(checkout) and not root.get("forkedFromId"), "wrong Codex supervisor root")
@@ -496,11 +497,13 @@ def main():
             discovered = discovered_paths(visible)
             for skill in ACTIONS.values():
                 assert discovered[skill] == location / ".agents/skills" / skill / "SKILL.md"
-            assert discovered["develop"].resolve() == (active / "skills/develop/SKILL.md").resolve()
-            assert {skill: path.resolve() for skill, path in registry[location].items() if skill in skills} == {
-                skill: discovered[skill].resolve() for skill in skills}
+            for skill in PACKAGE_SKILLS:
+                assert discovered[skill].resolve() == (active / "skills" / skill / "SKILL.md").resolve()
+            all_expected = (*ACTIONS.values(), *PACKAGE_SKILLS)
+            assert {skill: path.resolve() for skill, path in registry[location].items() if skill in all_expected} == {
+                skill: discovered[skill].resolve() for skill in all_expected}
             results["locations"][location.name] = {"directory": str(location),
-                "discovered": {skill: str(discovered[skill]) for skill in skills}}
+                "discovered": {skill: str(discovered[skill]) for skill in all_expected}}
         results["discovery"] = "PASS"
         if not args.authorized_model:
             print("DISCOVERY PASS: native develop/OpenSpec paths. Native invocation and T1 BLOCKED.")
