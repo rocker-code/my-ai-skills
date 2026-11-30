@@ -55,3 +55,5 @@ Once approved, further non-blocking improvements become separate issues.
 ## One review per immutable candidate
 
 One genuinely independent final-HEAD review satisfies the review gate. Merge eligibility reuses it; no second full audit of unchanged code. After HEAD, base or relevant context changes, independently review invalidated surfaces and rerun affected proofs; keep the final required suite bound to exact clean HEAD. Contributor-controlled policy changes do not approve their own review.
+
+For required reviews in `develop`, read the live issue and approved decisions, exact candidate/base and effective project rules in a distinct read-only execution. Verify each validation obligation and any attempt summary against the evidence cited. Apply [TEST_STRATEGY.md](TEST_STRATEGY.md) to reconcile local, project and hosted policy, and check the required suite on the exact final clean HEAD. A focused run, inaccessible proof, baseline failure or CI for a different SHA does not approve the gate. Check that any required final attempt check exited 0 and returned both valid and ready. Refuse approval when evidence is missing or for the wrong SHA.

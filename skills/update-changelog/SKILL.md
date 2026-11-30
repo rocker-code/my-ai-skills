@@ -6,7 +6,7 @@ description: "Create or update a project's changelog from verified implementatio
 # Update Changelog
 
 Record meaningful delivered changes for people using or maintaining the project.
-Use this skill directly or from `prepare-pr` and `release`; no special user command
+Use this skill directly or from `develop`; no special user command
 or additional approval is needed for scoped changelog edits already requested.
 Commit, push and publication remain the calling workflow's responsibility.
 
