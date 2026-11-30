@@ -4,7 +4,7 @@
 
 - [x] 1.1 Consolidar seleção, despacho sequencial, recuperação e entrega em `develop` e no protocolo existente. Verificar com fixture T2: milestone com duas issues independentes, primeiro PR não mergeado/manual/bloqueado não permite nenhuma chamada de Explore/Propose para a segunda; quando o primeiro merge e o fechamento são confirmados, observar refresh da base antes da primeira ação na segunda. Um pedido isolado não seleciona siblings.
 - [x] 1.2 Implementar `solution-review` somente leitura e chamá-la entre Explore e Propose. Verificar T3 com a mesma mudança de uma plataforma demonstrada por arquivos, com especialista relevante instalado e depois ausente; um irrelevante não é invocado, e em ambos os casos há parecer consolidado, sem instalação, código ou plano concorrente.
-- [ ] 1.3 Tornar `simplify` utilizável sem OpenSpec e integrar a decisão de Update a `develop`. Verificar T4 com refatoração local (artefatos intactos), mudança material (prova de Update nativo antes da edição e novas provas), requisito sem aprovação (sem alteração) e correção material em PR, preservando testes e artefatos coerentes.
+- [x] 1.3 Tornar `simplify` utilizável sem OpenSpec e integrar a decisão de Update a `develop`. Verificar T4 com refatoração local (artefatos intactos), mudança material (prova de Update nativo antes da edição e novas provas), requisito sem aprovação (sem alteração) e correção material em PR, preservando testes e artefatos coerentes.
 
 ## 2. Sessões nativas e recuperação
 

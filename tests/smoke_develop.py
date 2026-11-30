@@ -323,6 +323,9 @@ def capture_opencode(api, fixture, model, *, agent=None):
             break
         require(time.monotonic() < deadline, f"native registry did not load effective fixture {entry}")
         time.sleep(0.25)
+    if fixture["case"] not in ("journey", "resume-plan"):
+        api("post", f"/api/experimental/session/{root['id']}/skill", location,
+            {"id": entry, "resume": False})
     api("post", f"/api/session/{root['id']}/prompt", location, {"text": fixture["prompt"]})
     def wait(session):
         current = session["location"]["directory"]
@@ -375,9 +378,17 @@ def terminal(session):
 
 
 def native_skill_calls(session, skill, base):
-    matches = [message["time"]["created"] for message in session["messages"]
-               if message.get("type") == "skill" and message.get("skill") == skill
-               and f"{base}/" in message.get("text", "")]
+    paths = [Path(item["path"]) for item in session.get("registry", [])
+             if item["id"] == skill and Path(item["path"]).is_relative_to(base)]
+    matches = []
+    if len(paths) == 1:
+        # The native Skill event stores the body without frontmatter or location.
+        # Bind it to the unique effective file captured by this session's registry.
+        _, separator, body = paths[0].read_text().partition("\n---\n")
+        if separator:
+            matches = [message["time"]["created"] for message in session["messages"]
+                       if message.get("type") == "skill" and message.get("skill") == skill
+                       and message.get("text", "").strip() == body.strip()]
     for tool in opencode_calls(session):
         state = tool["state"]
         if tool["name"] != "skill" or state.get("input", {}).get("id") != skill:
