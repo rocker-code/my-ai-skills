@@ -23,7 +23,7 @@ REFERENCES = {
     "refine-issue": ("protocol/ISSUE_AUTHORING.md", "protocol/VISUAL_ARTIFACTS.md", "protocol/INCREMENTAL_DELIVERY.md"),
 }
 CANONICAL_SKILLS = {"create-issue", "refine-issue", "develop", "solution-review",
-                    "simplify", "update-changelog"}
+                    "engineering-judgment", "simplify", "update-changelog"}
 
 
 def digest_tree(directory):
