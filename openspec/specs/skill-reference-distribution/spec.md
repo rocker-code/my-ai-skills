@@ -7,19 +7,11 @@ Sets the distribution of official skill sources and their embedded references wi
 ## Requirements
 
 ### Requirement: Independent bundled references
-The maintenance of the skills SHALL generate the necessary shared references within the respective skills without requiring directory, manifest or personal plugin catalog.
+Each skill SHALL contain the protocols and templates it uses. Shared references MUST remain identical across their consuming skills so that each skill can be installed independently.
 
-#### Scenario: Generate references without plugin scaffold
-- **WHEN** maintenance is performed in checkout with official fonts, but no directory or plugin manifest
-- **THEN** the declared references of skills are generated with the content corresponding to their sources and the operation ends successfully.
-
-#### Scenario: Repeat generation
-- **WHEN** maintenance is performed twice without changes in the sources.
-- **THEN** the second execution preserves the same bytes and produces no differences in checkout.
-
-#### Scenario: Compulsory source unavailable
-- **WHEN** a source required for a reference is missing
-- **THEN** maintenance informs error and does not declare full generation
+#### Scenario: Install a skill independently
+- **WHEN** an agent installs a skill with skills.sh
+- **THEN** that skill contains the files it references, without a separate generation step
 
 ### Requirement: Preserve official distribution
 The repository SHALL preserve the official skills, protocols, models, helpers and references required for the normal installation and SHALL NOT distribute the ChatGPT/Codex personal package or its catalogue as an active alternative.
@@ -37,8 +29,8 @@ The repository SHALL preserve the official skills, protocols, models, helpers an
 - **THEN** Support for Codex Agent Skills and ChatGPT Web Stream Guidelines and Skills remain available
 
 ### Requirement: Consistent maintenance instructions
-The active documentation SHALL explain the independent generation of references without instructing the installation or updating of the personal plugin and SHALL maintain the equivalent variants PT-BR and EN.
+The active documentation SHALL point to the references bundled with each skill without instructing the installation or updating of the personal plugin and SHALL maintain the equivalent variants PT-BR and EN.
 
 #### Scenario: Follow current instructions
 - **WHEN** a maintainer consults the READMEs or update orientation
-- **THEN** find the current procedure for references and official installation without marketplace/plugin commands
+- **THEN** find the current reference paths and installation command without marketplace/plugin commands

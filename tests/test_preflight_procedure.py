@@ -4,8 +4,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "protocol/TEST_STRATEGY.md"
-INTEGRATED = ("skills/develop/SKILL.md", "protocol/REVIEW_POLICY.md")
+SOURCE = ROOT / "skills/develop/references/TEST_STRATEGY.md"
+INTEGRATED = ("skills/develop/SKILL.md", "skills/develop/references/REVIEW_POLICY.md")
 FIXTURES = ROOT / "tests/fixtures/preflight/planning"
 
 
@@ -35,11 +35,10 @@ class PreflightProcedureTests(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertIn("pre-flight", (ROOT / name).read_text().lower())
 
-    def test_distribution_byte_parity(self):
-        content = SOURCE.read_bytes()
-        reference = ROOT / "skills/develop/references/TEST_STRATEGY.md"
-        self.assertEqual(reference.read_bytes(), content)
-        self.assertTrue((ROOT / "skills/develop/scripts/preflight-check").is_file())
+    def test_bundled_preflight_helper(self):
+        develop = ROOT / "skills/develop"
+        self.assertIn("(references/TEST_STRATEGY.md)", (develop / "SKILL.md").read_text())
+        self.assertTrue((develop / "scripts/preflight-check").is_file())
 
 
 if __name__ == "__main__":

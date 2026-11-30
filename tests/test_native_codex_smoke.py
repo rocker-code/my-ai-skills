@@ -650,7 +650,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
                                  {**early, "closed_before_next_action": closed})
 
     def test_shared_runtime_policy_has_no_cross_agent_fallback(self):
-        policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()
+        policy = (PATH.parents[1] / "skills/develop/references/AI_WORKFLOW.md").read_text()
         for phrase in ("without `resume`, `fork`", "thread/session ID",
                        "Reject another worker's callback", "same selected CLI",
                        "never\nlive chat history", "Do not Explore, Propose or otherwise start the next issue"):

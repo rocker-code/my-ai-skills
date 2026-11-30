@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTOCOL = (ROOT / "protocol/WORKTREES.md").read_text()
+PROTOCOL = (ROOT / "skills/develop/references/WORKTREES.md").read_text()
 
 
 def skill(name):
