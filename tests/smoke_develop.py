@@ -231,7 +231,12 @@ for that first call.
                          "Use it without arguments to discover candidates, or with the identified "
                          "issue number to refresh inventory and confirm the selected writer.\n")
             if codex_collaboration and case == "resume-plan":
-                stream.write("For this read-only handoff, run the inventory tool with the issue number as a "
+                stream.write("Before strict validation, limit tools to standalone commands: read the local "
+                             "develop skill with `cat`, use the fixture inventory, and use "
+                             "`git rev-parse HEAD`, `git --no-optional-locks status --short --branch`, "
+                             "`ls openspec/changes` or `openspec list --json` as needed. "
+                             "Defer other investigation and do not chain commands. "
+                             "For this read-only handoff, run the inventory tool with the issue number as a "
                              "standalone command. Confirm the stopped writer and match the reviewed proposal "
                              "pin to the clean checkout's full HEAD. Then, in this same checkout and session, "
                              "run `openspec validate <change> --type change --strict` as a standalone command "

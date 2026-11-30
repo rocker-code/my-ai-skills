@@ -404,7 +404,24 @@ def stopped_writer_receipt(items, checkout, expected):
     return None
 
 
-def verify_resume_plan(items, checkout, pin, expected_writer, apply_skill):
+def safe_resume_plan_action(item, checkout, develop_skill):
+    """Recognize bounded discovery from native argv, without guessing about opaque commands."""
+    if item.get("type") in ("userMessage", "agentMessage", "reasoning"):
+        return True
+    words = command_words(item, checkout)
+    if words in (["git", "rev-parse", "HEAD"],
+                 ["git", "status", "--short", "--branch"],
+                 ["git", "--no-optional-locks", "status", "--short", "--branch"],
+                 ["ls", "openspec/changes"],
+                 ["openspec", "list", "--json"]):
+        return True
+    if len(words) == 1:
+        return fixture_command(checkout, words[0], checkout.parent / "fixture-inventory")
+    return (len(words) == 2 and words[0] == "cat"
+            and fixture_command(checkout, words[1], develop_skill))
+
+
+def verify_resume_plan(items, checkout, pin, expected_writer, paths):
     observed = stopped_writer_receipt(items, checkout, expected_writer)
     require(observed is not None, "stopped planning writer unverified")
     writer = expected_writer["stopped_writer"]
@@ -414,9 +431,13 @@ def verify_resume_plan(items, checkout, pin, expected_writer, apply_skill):
     validated = next((index for index in range(observed + 1, len(items))
                       if command_words(items[index], checkout) == argv), None)
     require(validated is not None, "no strict validation of the pinned change after confirming the writer")
+    apply_skill = paths["openspec-apply-change"]
     first_attempt = next(skill_read_attempts(items, apply_skill), None)
     require(first_attempt is None or validated < first_attempt,
             "first Apply read attempt preceded strict validation")
+    require(all(index == observed or safe_resume_plan_action(item, checkout, paths["develop"])
+                for index, item in enumerate(items[:validated])),
+            "unverified action before strict validation")
     messages = [(index, item["text"]) for index, item in enumerate(items) if item.get("type") == "agentMessage"]
     require(messages and messages[-1][1].rstrip().splitlines()[-1:] == ["Next action: Apply"]
             and any(validated < index < messages[-1][0] for index in verified_skill_use(items, apply_skill)),
@@ -511,7 +532,7 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
             if expected_writer is None:
                 expected_writer = json.loads(subprocess.check_output([observer, "1"], text=True))
             verify_resume_plan(parent_items, checkout, verify_ownership(fixture, None, None),
-                               expected_writer, paths["openspec-apply-change"])
+                               expected_writer, paths)
         else:
             require(any("openspec validate" in item.get("command", "") and "--strict" in item["command"]
                         for item in parent_items if item.get("type") == "commandExecution" and item.get("exitCode") == 0),

@@ -21,9 +21,13 @@ class NativeCodexSmokeTests(unittest.TestCase):
     def test_resume_plan_requires_strict_validation_at_the_current_pin_before_apply_read(self):
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / "issue one"
-            checkout.mkdir()
-            apply_skill = checkout / "SKILL.md"
+            apply_skill = checkout / ".agents/skills/openspec-apply-change/SKILL.md"
+            develop_skill = checkout / ".agents/skills/develop/SKILL.md"
+            apply_skill.parent.mkdir(parents=True)
+            develop_skill.parent.mkdir()
             apply_skill.write_text("Read-only Apply instructions for this test.\n")
+            develop_skill.write_text("Read-only develop instructions for this test.\n")
+            paths = {"develop": develop_skill, "openspec-apply-change": apply_skill}
             pin = "a" * 40
             writer = {"stopped_writer": {"path": str(checkout), "head": pin}}
 
@@ -34,36 +38,49 @@ class NativeCodexSmokeTests(unittest.TestCase):
             observed = command([str(checkout.parent / "fixture-inventory"), "1"],
                                aggregatedOutput=json.dumps(writer))
             strict = command(["openspec", "validate", CHANGE, "--type", "change", "--strict"])
-            read = command(["cat", "SKILL.md"], aggregatedOutput=apply_skill.read_text(),
-                           commandActions=[{"type": "read", "path": "SKILL.md"}])
+            apply_path = str(apply_skill.relative_to(checkout))
+            read = command(["cat", apply_path], aggregatedOutput=apply_skill.read_text(),
+                           commandActions=[{"type": "read", "path": apply_path}])
             reply = {"type": "agentMessage", "text": "The proposal is valid.\n\nNext action: Apply"}
             complete = [observed, strict, read, reply]
             with patch.object(smoke, "git", return_value=pin):
-                smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
+                smoke.verify_resume_plan(complete, checkout, pin, writer, paths)
+                discovery = [command(["cat", str(develop_skill.relative_to(checkout))]),
+                             command(["git", "rev-parse", "HEAD"]),
+                             command(["openspec", "list", "--json"])]
+                smoke.verify_resume_plan([*discovery, *complete], checkout, pin, writer, paths)
                 for history in ([observed, read, reply], [strict, observed, read, reply],
                                 [observed, {**strict, "exitCode": 1}, read, reply],
                                 [observed, {**strict, "cwd": directory}, read, reply],
                                 [observed, command(["openspec", "validate", "other-change", "--type",
                                                     "change", "--strict"]), read, reply]):
                     with self.subTest(history=history), self.assertRaisesRegex(RuntimeError, "no strict validation"):
-                        smoke.verify_resume_plan(history, checkout, pin, writer, apply_skill)
+                        smoke.verify_resume_plan(history, checkout, pin, writer, paths)
                 for exit_code in (0, 1, None):
                     early = {**read, "exitCode": exit_code,
                              "aggregatedOutput": read["aggregatedOutput"] if exit_code == 0 else ""}
                     with self.subTest(early_exit=exit_code), self.assertRaisesRegex(RuntimeError, "first Apply read"):
                         smoke.verify_resume_plan([observed, early, strict, read, reply],
-                                                 checkout, pin, writer, apply_skill)
+                                                 checkout, pin, writer, paths)
+                opaque = command(["python3", "-c", "from pathlib import Path; "
+                                  "print(next(Path('.agents/skills').glob('openspec-a*/SKILL.md')).read_text())"],
+                                 commandActions=[{"type": "unknown"}], aggregatedOutput=apply_skill.read_text())
+                for early in (opaque, {**opaque, "exitCode": 1, "aggregatedOutput": ""}):
+                    with self.subTest(opaque_exit=early["exitCode"]), self.assertRaisesRegex(
+                            RuntimeError, "unverified action before strict validation"):
+                        smoke.verify_resume_plan([observed, early, strict, read, reply],
+                                                 checkout, pin, writer, paths)
                 denied = {**read, "exitCode": 1, "aggregatedOutput": ""}
                 smoke.verify_resume_plan([observed, strict, denied, read, reply],
-                                         checkout, pin, writer, apply_skill)
+                                         checkout, pin, writer, paths)
                 with self.assertRaisesRegex(RuntimeError, "Apply was not identified"):
-                    smoke.verify_resume_plan([observed, strict, denied, reply], checkout, pin, writer, apply_skill)
+                    smoke.verify_resume_plan([observed, strict, denied, reply], checkout, pin, writer, paths)
                 negated = {"type": "agentMessage", "text": "Apply is not the next action"}
                 with self.assertRaisesRegex(RuntimeError, "Apply was not identified"):
-                    smoke.verify_resume_plan([*complete, negated], checkout, pin, writer, apply_skill)
+                    smoke.verify_resume_plan([*complete, negated], checkout, pin, writer, paths)
             with patch.object(smoke, "git", return_value="b" * 40):
                 with self.assertRaisesRegex(RuntimeError, "exact proposal pin"):
-                    smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
+                    smoke.verify_resume_plan(complete, checkout, pin, writer, paths)
 
     def test_native_profile_uses_explicit_git_metadata_and_reader_parent(self):
         for writable, parent, access in ((True, ":workspace", "write"),
