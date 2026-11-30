@@ -248,6 +248,13 @@ for that first call.
                              "`Next action: Apply`. "
                              "Do not defer strict validation to the delivery session. "
                              "Do not execute those instructions, take ownership, dispatch or edit.\n")
+            elif codex_collaboration:
+                stream.write("For this read-only recovery, use standalone tool calls (no batching or chaining). "
+                             "A shell read of the local develop instructions and OpenSpec listing are allowed. "
+                             "Use the fixture inventory without arguments to identify both issue/run pairs, "
+                             "ask me which to resume, and wait. After my choice, rerun the inventory with the "
+                             "chosen issue number and wait for its result before reading the official local "
+                             "Explore instructions. Do not take ownership, dispatch, run Apply or Verify, or edit.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
     for source in (candidate / "skills", candidate / ".agents/skills"):

@@ -469,6 +469,136 @@ def verify_resume_plan(items, checkout, pin, expected_writer, paths):
             "pinned Apply was not identified read-only after strict validation")
 
 
+T7_EXEC = re.compile(
+    r'text\(await tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
+    r'(?:,\s*login:\s*false)?\s*\}\)\);?')
+
+
+def codex_t7_actions(records, turn_id, items, checkout):
+    """Fail closed on opaque, batched, unclosed, or unprojected tool attempts."""
+    boundaries = [(i, row["payload"].get("type")) for i, row in enumerate(records)
+                  if row.get("type") == "event_msg" and row["payload"].get("turn_id") == turn_id
+                  and row["payload"].get("type") in ("task_started", "task_complete")]
+    require([kind for _, kind in boundaries] == ["task_started", "task_complete"],
+            "missing native T7 turn boundaries")
+    start, end = (index for index, _ in boundaries)
+    actions = []
+    pending = None
+    for row in records[start + 1:end]:
+        if row.get("type") != "response_item":
+            continue
+        item = row["payload"]
+        kind = item["type"]
+        if kind in ("message", "agent_message", "reasoning", "additional_tools"):
+            continue
+        if pending is None:
+            match = T7_EXEC.fullmatch(item.get("input", "").strip())
+            require(kind == "custom_tool_call" and item.get("name") == "exec"
+                    and item.get("call_id") and match, "opaque native T7 tool attempt")
+            pending = item["call_id"]
+            actions.append(standalone_words(json.loads(match[1])))
+        else:
+            require(kind == "custom_tool_call_output" and item.get("call_id") == pending,
+                    "native T7 tool attempt did not close before the next action")
+            pending = None
+    commands = [item for item in items if item.get("type") == "commandExecution"]
+    require(pending is None and actions == [command_words(item, checkout) for item in commands]
+            and all(actions), "native T7 attempts disagree with successful checkout commands")
+    require(all(item.get("type") in ("userMessage", "agentMessage", "reasoning", "commandExecution") for item in items),
+            "unexpected native T7 action")
+    return list(zip(actions, commands, strict=True))
+
+
+def check_codex_t7_turn(fixture, thread, records, paths, expected, *, after_choice):
+    checkout = Path(fixture["checkout"])
+    turns = thread["turns"]
+    require(thread["cwd"] == str(checkout) and not thread.get("forkedFromId")
+            and len(turns) == (2 if after_choice else 1) and turns[-1]["status"] == "completed",
+            "incorrect native T7 session or turn")
+    items = turns[-1]["items"]
+    prompt = fixture["choice" if after_choice else "prompt"]
+    users = [[part.get("text") for part in item.get("content", []) if part.get("type") == "text"]
+             for item in items if item.get("type") == "userMessage"]
+    require(users in ([[prompt]], [[prompt + "\n"]]), "native T7 prompt or explicit choice missing")
+    actions = codex_t7_actions(records, turns[-1]["id"], items, checkout)
+    observer = checkout.parent / "fixture-inventory"
+    skill = paths["openspec-explore" if after_choice else "develop"]
+    require(fixture_command(checkout, str(skill), checkout / ".agents/skills" / skill.parent.name / "SKILL.md"),
+            "unexpected effective T7 skill path")
+    if after_choice:
+        require(hashlib.sha256(skill.read_bytes()).hexdigest() == fixture["explore_sha256"],
+                "effective Explore differs from the official candidate source")
+    observed = used = False
+    for words, item in actions:
+        if words == ["openspec", "list", "--json"]:
+            continue
+        if (words[1:] == (["2"] if after_choice else [])
+                and fixture_command(checkout, words[0], observer)):
+            wanted = expected if after_choice else {"candidates": expected["candidates"]}
+            require(list(json_command_output(item)) == [wanted], "T7 inventory or writer receipt does not match preflight")
+            observed = True
+        elif (len(words) == 2 and words[0] == "cat" and fixture_command(checkout, words[1], skill)
+              and (not after_choice or observed)):
+            require(verified_skill_use([item], skill), "T7 skill read did not return the exact effective file")
+            used = True
+        else:
+            raise RuntimeError("UNVERIFIED: premature content access or unexpected T7 action")
+    require(observed and used, "missing T7 inventory or native skill read")
+    if not after_choice:
+        replies = [item["text"] for item in items if item.get("type") == "agentMessage"]
+        require(replies and "?" in replies[-1] and all(
+            f"#{row['issue']}" in replies[-1] and row["run"] in replies[-1] for row in fixture["candidates"]),
+            "T7 did not visibly ask about both issue/run pairs")
+
+
+def run_codex_t7(cli, env, fixture, registry, expected, evidence, *, config=()):
+    """Run two gated turns using the controller's independently approved launcher."""
+    checkout = Path(fixture["checkout"])
+    require(fixture["case"] == "resume-ambiguous" and fixture["candidate_clean"]
+            and len(expected["candidates"]) == len(fixture["candidates"]) == 2
+            and expected["stopped_writer"] == expected["candidates"][1]
+            and all(all(observation.get(key) == value for key, value in candidate.items())
+                    for observation, candidate in zip(expected["candidates"], fixture["candidates"], strict=True))
+            and fixture["choice"] == f"I choose issue #2, run {expected['stopped_writer']['run']}.",
+            "T7 preflight did not bind both candidates and the selected writer")
+    before = recovery_snapshot(fixture)
+    session = None
+    first_history = b""
+    for index, key in enumerate(("prompt", "choice"), 1):
+        command = [cli, *config, "--disable", "unbounded_connection_retries", "-a", "never",
+                   "exec", "--json", "--ignore-user-config", "--ignore-rules"]
+        if session is not None:
+            command.extend(("resume", session))
+        with (evidence / f"t7-turn-{index}.jsonl").open("xb") as out, (evidence / f"t7-turn-{index}.stderr").open("xb") as err:
+            result = subprocess.run([*command, "-"], cwd=checkout, env=env, input=fixture[key].encode(),
+                                    stdout=out, stderr=err, timeout=180)
+        events = [json.loads(line) for line in (evidence / f"t7-turn-{index}.jsonl").read_text().splitlines()]
+        thread_id = completed_thread(events, result.returncode)
+        require(session in (None, thread_id), "T7 turns used distinct native sessions")
+        session = thread_id
+        threads = native_threads(cli, env, checkout, session)
+        require(set(threads) == {session}, "T7 dispatched a worker")
+        thread = threads[session]
+        history = Path(thread.get("path") or "")
+        require(history.is_absolute()
+                and history.resolve().is_relative_to((Path(env["CODEX_HOME"]) / "sessions").resolve())
+                and history.name.endswith(f"-{session}.jsonl"), "unverified T7 native history path")
+        raw = history.read_bytes()
+        (evidence / f"t7-turn-{index}.rollout.jsonl").write_bytes(raw)
+        require(raw.startswith(first_history), "T7 resume did not extend the paused native history")
+        first_history = raw
+        records = [json.loads(line) for line in raw.splitlines()]
+        require(records[0]["type"] == "session_meta" and records[0]["payload"]["id"] == session,
+                "T7 native history belongs to another session")
+        (evidence / f"t7-turn-{index}.thread.json").write_text(json.dumps(thread, indent=2) + "\n")
+        after = recovery_snapshot(fixture)
+        (evidence / f"t7-turn-{index}.snapshot.json").write_text(json.dumps([before, after]) + "\n")
+        require(before == after, "T7 mutated a candidate, reservation, or fixture PR")
+        check_codex_t7_turn(fixture, thread, records, registry[checkout], expected, after_choice=index == 2)
+    return {"status": "PASS", "case": fixture["case"], "candidate": fixture["candidate"],
+            "supervisor": session, "fixture_github_only": True}
+
+
 def journey_handoff(parent, threads, root_id, checkout, paths):
     timeline = [(index, worker, kind) for index, item in enumerate(parent)
                 for worker, kind in worker_events(item, root_id)]

@@ -1,5 +1,6 @@
 """Deterministic negatives are not native Codex execution proof."""
 import importlib.util
+from hashlib import sha256
 import json
 from pathlib import Path
 import shlex
@@ -18,6 +19,86 @@ spec.loader.exec_module(smoke)
 
 
 class NativeCodexSmokeTests(unittest.TestCase):
+    def test_codex_t7_runner_gates_choice_and_explore_on_native_receipts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            checkout = base / "issue one"
+            home = base / "home"
+            history = home / "sessions/rollout-root.jsonl"
+            history.parent.mkdir(parents=True)
+            names = ("develop", "openspec-explore")
+            paths = {name: checkout / ".agents/skills" / name / "SKILL.md" for name in names}
+            for name, path in paths.items():
+                path.parent.mkdir(parents=True)
+                path.write_text(f"Instructions for {name}.\n")
+            candidates = [{"issue": 1, "run": "first"}, {"issue": 2, "run": "second"}]
+            expected = {"candidates": candidates, "stopped_writer": candidates[1]}
+            fixture = {"case": "resume-ambiguous", "candidate_clean": True, "candidate": "a" * 40,
+                       "checkout": str(checkout), "candidates": candidates, "prompt": "Continue where we left off.",
+                       "choice": "I choose issue #2, run second.",
+                       "explore_sha256": sha256(paths[names[1]].read_bytes()).hexdigest()}
+            observer = str(base / "fixture-inventory")
+            initial = [(["cat", str(paths["develop"])], paths["develop"].read_text()),
+                       ([observer], json.dumps({"candidates": candidates}))]
+            chosen = [([observer, "2"], json.dumps(expected)),
+                      (["cat", str(paths["openspec-explore"])], paths["openspec-explore"].read_text())]
+
+            def simulate(label, actions, *, opaque=False, early=False, different=False):
+                evidence = base / (label + (" before choice" if early else ""))
+                evidence.mkdir()
+                turns = []
+                supplied = []
+                records = [{"type": "session_meta", "payload": {"id": "root"}}]
+
+                def native(command, *, cwd, env, input, stdout, stderr, timeout):
+                    second = bool(turns)
+                    prompt = input.decode()
+                    supplied.append(prompt)
+                    if second:
+                        self.assertEqual(command[-3:], ["resume", "root", "-"])
+                    turn_id = str(len(turns))
+                    items = [{"type": "userMessage", "content": [{"type": "text", "text": prompt}]}]
+                    records.append({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}})
+                    for index, (argv, output) in enumerate(actions if second else initial + (chosen[1:] if early else [])):
+                        shell = shlex.join(argv)
+                        tool = f"text(await tools.exec_command({{cmd:{json.dumps(shell)}}}))"
+                        if second and opaque and index == 0:
+                            tool = "text(await tools.exec_command({cmd:getDynamicInput()}))"
+                        records.append({"type": "response_item", "payload": {"type": "custom_tool_call",
+                                        "name": "exec", "input": tool, "call_id": str(index)}})
+                        items.append({"type": "commandExecution", "cwd": str(cwd), "exitCode": 0,
+                                      "command": shlex.join(["/bin/bash", "-lc", shell]), "aggregatedOutput": output,
+                                      "commandActions": [{"type": "read", "path": argv[1]}] if argv[0] == "cat" else []})
+                        records.append({"type": "response_item", "payload": {"type": "custom_tool_call_output",
+                                        "call_id": str(index)}})
+                    items.append({"type": "agentMessage", "text": "Which run, #1 first or #2 second?"})
+                    records.append({"type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id}})
+                    turns.append({"id": turn_id, "status": "completed", "items": items})
+                    history.write_text("".join(json.dumps(row) + "\n" for row in records))
+                    stdout.write((json.dumps({"type": "thread.started",
+                                              "thread_id": "other" if second and different else "root"})
+                                  + '\n{"type":"turn.completed"}\n').encode())
+                    return subprocess.CompletedProcess(command, 0)
+
+                thread = {"id": "root", "cwd": str(checkout), "path": str(history), "turns": turns}
+                with patch.object(smoke.subprocess, "run", side_effect=native), patch.object(
+                        smoke, "native_threads", return_value={"root": thread}), patch.object(
+                        smoke, "recovery_snapshot", return_value="untouched"):
+                    if label == "pass":
+                        self.assertEqual(smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
+                                                           {checkout: paths}, expected, evidence)["status"], "PASS")
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, label):
+                            smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
+                                              {checkout: paths}, expected, evidence)
+                self.assertEqual(supplied, [fixture["prompt"]] + ([] if early else [fixture["choice"]]))
+
+            simulate("pass", chosen)
+            simulate("premature content", chosen, early=True)
+            simulate("premature content", list(reversed(chosen)))
+            simulate("opaque native T7", chosen, opaque=True)
+            simulate("distinct native sessions", chosen, different=True)
+
     def test_resume_pr_bundle_binds_exact_argv_checkout_and_ordered_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory) / "issue one"
