@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "scripts/install.sh"
 UPDATER = ROOT / "scripts/update.sh"
 ENTRY = ROOT / "scripts/install-global"
-REVISION = "7c4cfb4433c4f56b9af463759e8215174b5b9663"
+REVISION = "d1c9f27d757e62e2cab82f156b10fad25dda3574"
 
 
 class LauncherTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class LauncherTests(unittest.TestCase):
         pinned = subprocess.run(["git", "show", f"{REVISION}:scripts/install-global"],
                                 cwd=ROOT, capture_output=True, check=True).stdout
         self.assertEqual(hashlib.sha256(pinned).hexdigest(),
-                          "93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f")
+                          "92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310")
         self.assertEqual(pinned, ENTRY.read_bytes())
         self.assertEqual(subprocess.run(["git", "merge-base", "--is-ancestor", REVISION, "HEAD"],
                                         cwd=ROOT).returncode, 0)
@@ -76,7 +76,9 @@ class LauncherTests(unittest.TestCase):
         openspec.chmod(0o755)
         data = root / "data/my-ai-skills/active"
         (data / "scripts").mkdir(parents=True)
-        (data / "manifest.json").write_text("{}\n")
+        (data / "manifest.json").write_text(json.dumps({
+            "integrations": {"opencode": {"skills": ["skills/develop"]}},
+        }))
         worktree = data / "scripts/worktree-reservation"
         worktree.write_text("#!/bin/sh\n")
         worktree.chmod(0o755)
@@ -85,10 +87,10 @@ class LauncherTests(unittest.TestCase):
         global_launcher = global_bin / "worktree-reservation"
         global_launcher.write_text("#!/bin/sh\nexec \"${XDG_DATA_HOME}/my-ai-skills/active/scripts/worktree-reservation\" \"$@\"\n")
         global_launcher.chmod(0o755)
-        self.skill = data / "skills/apply-issue/SKILL.md"
+        self.skill = data / "skills/develop/SKILL.md"
         self.skill.parent.mkdir(parents=True)
         self.skill.write_text("test skill\n")
-        link = root / "config/opencode/skills/apply-issue"
+        link = root / "config/opencode/skills/develop"
         link.parent.mkdir(parents=True)
         link.symlink_to(self.skill.parent)
         instructions = root / "config/opencode/AGENTS.md"

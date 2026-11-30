@@ -95,7 +95,7 @@ Cada registro SHALL declarar as obrigações provadas (IDs de cenário/requisito
 Registros e artefatos SHALL ser armazenados fora da árvore de trabalho, em `<git-common-dir>/ai-workflow/evidence/<evidence_id>/`, de modo que qualquer worktree ou sessão do mesmo clone os encontre pelo `evidence_id`; um caminho absoluto de outro ambiente MUST NOT ser a única referência.
 
 #### Scenario: Outra worktree verifica a prova (T1)
-- **WHEN** Apply registra a prova numa worktree e prepare-pr verifica o mesmo `evidence_id` em outra worktree do mesmo clone com código idêntico
+- **WHEN** Apply registra a prova numa worktree e a entrega em `develop` ou o revisor independente verifica o mesmo `evidence_id` em outra worktree do mesmo clone com código idêntico
 - **THEN** a verificação retorna `verified` sem reexecutar o teste
 
 ### Requirement: Pacote portátil com integridade
@@ -193,8 +193,8 @@ Gates obrigatórios SHALL ser tipados `local` ou `hosted`. O gate local exige re
 - **THEN** a obrigação continua exigindo nova execução
 
 #### Scenario: Archive e prepare-pr alteram HEAD após uma suíte anterior
-- **WHEN** archive/sync ou alterações de prepare-pr são commitados após um teste anterior, mesmo sem mudança do código de produção
-- **THEN** o gate local final anterior é `stale`; a suíte final SHALL ser executada/registrada novamente no HEAD limpo após o último commit e verificada antes de PASS
+- **WHEN** archive/sync ou alterações da preparação do PR em `develop` são commitados após um teste anterior, mesmo sem mudança do código de produção
+- **THEN** o gate local final anterior é `stale`; a entrega em `develop` SHALL executar, registrar e verificar novamente a suíte final no HEAD limpo após o último commit, antes de enviar o candidato e abrir ou atualizar o PR; o revisor independente confirma a mesma revisão antes de aprovar
 
 #### Scenario: Commit posterior ao gate final
 - **WHEN** qualquer commit muda HEAD depois da suíte final, inclusive correção de PR ou alteração de template/artefato OpenSpec
@@ -219,16 +219,16 @@ O registro SHALL suportar qualquer comando de teste pelo mesmo conceito, sem exi
 - **THEN** a leitura aceita o manifesto e a exportação o preserva intacto
 
 ### Requirement: Handoff de prova no workflow
-Apply SHALL encerrar com os `evidence_id` na matriz e no handoff; prepare-pr e as auditorias SHALL verificar cada registro no candidato e reportar estado por obrigação. SHALL recuperar ou reexecutar prova não verificada, sem dispensar reexecução do gate final após qualquer mudança de HEAD.
+Apply SHALL encerrar com os `evidence_id` na matriz e no handoff. A entrega em `develop` e, quando exigido, o revisor independente SHALL verificar cada registro no candidato e relatar estado e resultado por obrigação. A entrega SHALL recuperar ou reexecutar prova não verificada e confirmar a suíte obrigatória no HEAD final limpo antes do push e da abertura ou atualização do PR. Qualquer mudança de HEAD exige reexecução do gate final.
 
 #### Scenario: prepare-pr com prova reaproveitável
-- **WHEN** todas as obrigações do handoff estão `verified` para o candidato
-- **THEN** prepare-pr reaproveita a prova sem reexecução e a seção Validation do PR traz uma linha por obrigação no formato `PASS|FAIL|NOT RUN: <obrigação> — evidence:<id> (<estado>)`
+- **WHEN** as provas reaproveitáveis do handoff estão `verified` para o candidato e o gate final obrigatório foi executado e verificado no próprio HEAD
+- **THEN** a entrega em `develop` reaproveita essas provas sem repetir rodadas válidas e a seção Validation do PR traz uma linha por obrigação no formato `PASS|FAIL|NOT RUN: <obrigação> — evidence:<id> (<estado>)`
 
 #### Scenario: prepare-pr com prova inacessível
 - **WHEN** um registro do handoff não é encontrado nem importável
-- **THEN** a obrigação aparece como não verificada com o escopo de recuperação, e não como aprovada
+- **THEN** a entrega e o revisor reportam a obrigação como não verificada e o escopo de recuperação; falta de prova obrigatória impede aprovação
 
 #### Scenario: Recuperação seletiva sem enfraquecer gates
 - **WHEN** a prova está `stale/affected`, `incomplete`, `ambiguous`, `not_applicable` ou local `metadata_only`
-- **THEN** o agente recupera/importa pacote quando aplicável ou reexecuta a obrigação afetada; gate final após mudança do HEAD é sempre reexecutado e hosted confirmado exige vínculo verificável à obrigação
+- **THEN** a entrega recupera/importa pacote quando aplicável ou reexecuta a obrigação afetada; o gate final após mudança do HEAD é sempre reexecutado e hosted confirmado exige vínculo verificável à obrigação. O revisor confere o vínculo e o resultado no candidato, sem alterar provas nem dispensar gates

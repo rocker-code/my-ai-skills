@@ -5,9 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "protocol/TEST_STRATEGY.md"
-SKILLS = ("implement-issue", "openspec-workflow", "apply-issue", "prepare-pr",
-          "pr-audit", "post-pr-audit", "address-pr-review", "milestone-orchestrator")
-INTEGRATED = ("openspec-workflow", "implement-issue", "apply-issue", "pr-audit", "magento-review")
+INTEGRATED = ("skills/develop/SKILL.md", "protocol/REVIEW_POLICY.md")
 FIXTURES = ROOT / "tests/fixtures/preflight/planning"
 
 
@@ -35,14 +33,12 @@ class PreflightProcedureTests(unittest.TestCase):
     def test_skills_reference_preflight(self):
         for name in INTEGRATED:
             with self.subTest(skill=name):
-                self.assertIn("pre-flight", (ROOT / "skills" / name / "SKILL.md").read_text().lower())
+                self.assertIn("pre-flight", (ROOT / name).read_text().lower())
 
     def test_distribution_byte_parity(self):
         content = SOURCE.read_bytes()
-        for name in SKILLS:
-            with self.subTest(skill=name):
-                reference = f"skills/{name}/references/TEST_STRATEGY.md"
-                self.assertEqual((ROOT / reference).read_bytes(), content)
+        reference = ROOT / "skills/develop/references/TEST_STRATEGY.md"
+        self.assertEqual(reference.read_bytes(), content)
         self.assertTrue((ROOT / "scripts/preflight-check").is_file())
 
 

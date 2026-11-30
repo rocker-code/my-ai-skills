@@ -20,7 +20,7 @@ Implementation based on `<change-name>` and its validated proposal/spec/design/t
 
 ## Validation
 
-- PASS|FAIL|NOT RUN: <obligation> — evidence:<id> (<verify state>)
+- PASS|FAIL|NOT RUN: <obligation> — evidence:<id> (<verify state>); <requirement> → <implementation path> → <test/check>
 - NOT RUN: <obligation> — reason if no record is available
 
 <!-- Optional after repeated failures: keep one attempt-log block here, after obligation lines. Run scripts/attempt-log check <handoff-file> --final; valid alone is not ready. -->

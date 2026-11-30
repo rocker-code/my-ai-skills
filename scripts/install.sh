@@ -3,8 +3,8 @@
 # This cannot verify the launcher itself when it is fetched and piped to sh.
 set -eu
 
-entry_revision=7c4cfb4433c4f56b9af463759e8215174b5b9663
-entry_sha256=93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f
+entry_revision=d1c9f27d757e62e2cab82f156b10fad25dda3574
+entry_sha256=92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310
 
 resolve_main() (
     ref=refs/heads/main
@@ -69,13 +69,19 @@ if ! test -f "$data/manifest.json" || ! test -x "$data/scripts/worktree-reservat
 import json,pathlib,sys
 active=pathlib.Path(sys.argv[1])
 record=json.loads((active.parent/"guidance.json").read_text())
+manifest=json.loads((active/"manifest.json").read_text())
 assert record["schema"] == 2 and record["agents"]
-assert record["revision"] == json.loads((active/"manifest.json").read_text())["revision"] == sys.argv[2]
+assert record["revision"] == manifest["revision"] == sys.argv[2]
 for agent,entry in record["agents"].items():
-    assert agent in ("opencode","codex")
-    skill=pathlib.Path(entry["skills"])/"apply-issue"
-    assert skill.is_symlink() and skill.resolve() == (active/"skills/apply-issue").resolve()
-    assert (skill/"SKILL.md").is_file() and pathlib.Path(entry["instructions"]).is_file()
+    assert agent in ("opencode","codex") and pathlib.Path(entry["instructions"]).is_file()
+    skills=manifest["integrations"][agent]["skills"]
+    assert skills
+    for relative in skills:
+        path=pathlib.PurePosixPath(relative)
+        assert len(path.parts) == 2 and path.parts[0] == "skills" and path.name != ".."
+        skill=pathlib.Path(entry["skills"])/path.name
+        assert skill.is_symlink() and skill.resolve() == (active/path).resolve()
+        assert (skill/"SKILL.md").is_file()
 ' "$data" "$revision" || ! openspec --version ||
    ! test -x "$HOME/.local/bin/worktree-reservation" ||
    [ "$(command -v worktree-reservation || :)" != "$HOME/.local/bin/worktree-reservation" ] ||
@@ -83,4 +89,4 @@ for agent,entry in record["agents"].items():
     echo 'Post-install verification failed; inspect the installer output and active installation.' >&2
     exit 1
 fi
-echo 'Post-install verification passed (package, skill, OpenSpec and global command).'
+echo 'Post-install verification passed (package, skills, OpenSpec and global command).'

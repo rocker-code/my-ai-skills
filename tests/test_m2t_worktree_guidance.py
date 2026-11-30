@@ -23,11 +23,9 @@ class M2TWorktreeGuidanceTests(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, PROTOCOL)
-        for name in ("implement-issue", "apply-issue", "resume-workflow"):
-            with self.subTest(skill=name):
-                self.assertIn("M2T", skill(name))
-                self.assertIn("handoff", skill(name))
-        self.assertIn("Do not `down`/`reset` to resume by default", skill("resume-workflow"))
+        self.assertIn("M2T", skill("develop"))
+        self.assertIn("handoff", skill("develop"))
+        self.assertIn("Do not `down`/`reset` to resume by default", skill("develop"))
 
     def test_t4_t5_t6_exact_owned_cleanup_retains_checkout_on_partial_failure(self):
         # Fixture: integration + two GraphQL tokens owned by A, and one unknown B.
@@ -51,27 +49,23 @@ class M2TWorktreeGuidanceTests(unittest.TestCase):
             "shared vendor/Composer caches", "active owner", "verified issue delivery",
         ):
             with self.subTest(phrase=phrase):
-                self.assertIn(phrase, PROTOCOL + skill("milestone-orchestrator"))
-        for name in ("milestone-orchestrator", "github-resolution", "prepare-pr", "post-pr-audit"):
-            with self.subTest(skill=name):
-                self.assertIn("M2T", skill(name))
-                self.assertRegex(skill(name), r"(?i)retain|retained")
-        self.assertIn("per-selection removed/retained", skill("milestone-orchestrator"))
+                self.assertIn(phrase, PROTOCOL + skill("develop"))
+        self.assertIn("M2T", skill("develop"))
+        self.assertRegex(skill("develop"), r"(?i)retain|retained")
+        self.assertIn("per-selection removed/retained", skill("develop"))
 
     def test_t7_results_and_internal_cleanup_not_confused_with_retained_sandbox(self):
         self.assertIn("m2t runs show <run-id> --json", PROTOCOL)
         self.assertIn("successful summary does **not** promise a log path", PROTOCOL)
         self.assertIn("`unit`/`exec` return separate execution receipts", PROTOCOL)
         self.assertIn("clean its own disposable `unit`/`exec`", PROTOCOL)
-        self.assertIn("only the pertinent private log excerpt", skill("apply-issue"))
-        self.assertIn("not unit/exec receipts", skill("resume-workflow"))
+        self.assertIn("only the pertinent private log excerpt", skill("develop"))
+        self.assertIn("not unit/exec receipts", skill("develop"))
 
     def test_no_per_command_teardown_or_legacy_opsx_instruction(self):
-        for name in ("implement-issue", "apply-issue", "resume-workflow"):
-            text = skill(name)
-            with self.subTest(skill=name):
-                self.assertFalse(re.search(r"(?i)(?:must|always|shall)\s+(?:run\s+)?(?:m2t\s+)?down\s+after\s+(?:every|each)\s+(?:test|command)", text))
-                self.assertNotIn("/opsx-apply", text)
+        text = skill("develop")
+        self.assertFalse(re.search(r"(?i)(?:must|always|shall)\s+(?:run\s+)?(?:m2t\s+)?down\s+after\s+(?:every|each)\s+(?:test|command)", text))
+        self.assertNotIn("/opsx-apply", text)
 
 
 if __name__ == "__main__":

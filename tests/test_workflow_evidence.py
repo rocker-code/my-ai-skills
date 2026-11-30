@@ -425,6 +425,30 @@ class EvidenceTests(unittest.TestCase):
         self.git("commit", "-qm", "later")
         self.assertEqual(self.verify(current_id)[1]["state"], "stale")
 
+    def test_develop_handoff_distinguishes_focused_final_and_inaccessible_proofs(self):
+        focused, _ = self.record("--selection", "test_focused")
+        old_final, _ = self.record("--required-gate", "local", "--selection", "all tests")
+        (self.repo / "CHANGELOG.md").write_text("Archived and prepared\n")
+        self.git("add", "CHANGELOG.md")
+        self.git("commit", "-qm", "archive and changelog")
+        self.assertEqual(self.verify(old_final)[1]["state"], "stale")
+        self.assertEqual(self.verify(focused)[1]["state"], "stale")
+
+        current_focused, _ = self.record("--selection", "test_focused")
+        current_final, _ = self.record("--required-gate", "local", "--selection", "all tests")
+        review = self.repo.parent / "independent-review"
+        self.git("worktree", "add", "--detach", str(review), "HEAD")
+        for evidence_id, expected_gate, expected_exit in ((current_focused, "not_required", 3),
+                                                            (current_final, "satisfied", 0)):
+            verified = self.cli("verify", evidence_id, "--format", "json", repo=review)
+            self.assertEqual(verified.returncode, expected_exit, verified.stdout)
+            proof = json.loads(verified.stdout)
+            self.assertEqual((proof["state"], proof["result"]), ("verified", "passed"))
+            self.assertEqual(proof["obligations"][0]["gate"], expected_gate)
+        absent = self.cli("verify", "ev-20000101T000000Z-00000000", "--format", "json", repo=review)
+        self.assertEqual(absent.returncode, 3)
+        self.assertEqual(json.loads(absent.stdout)["state"], "incomplete")
+
     def test_later_commit_invalidates_final_gate(self):
         evidence_id, _ = self.record("--required-gate", "local")
         (self.repo / "new-file").write_text("post-gate commit")

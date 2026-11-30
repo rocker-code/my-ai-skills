@@ -1,12 +1,12 @@
 ---
 name: update-changelog
-description: "Create or update a project's changelog from verified implementation changes. Use when asked to generate changelogs or release notes, automatically during prepare-pr, and during release consolidation. Update the existing file; create CHANGELOG.md when absent. Does not publish releases."
+description: "Create or update a project's changelog from verified implementation changes. Use when asked to generate changelogs or release notes, during PR preparation in develop, and during release consolidation. Update the existing file; create CHANGELOG.md when absent. Does not publish releases."
 ---
 
 # Update Changelog
 
 Record meaningful delivered changes for people using or maintaining the project.
-Use this skill directly or from `prepare-pr` and `release`; no special user command
+Use this skill directly or from `develop`; no special user command
 or additional approval is needed for scoped changelog edits already requested.
 Commit, push and publication remain the calling workflow's responsibility.
 
@@ -55,7 +55,7 @@ precisar reabrir a tela.` Avoid: `Alterado GiftButton.tsx e hooks.`
 
 ## Release mode — consolidate
 
-The `release` workflow owns version confirmation and publication authority.
+The repository's release process owns version confirmation and publication authority.
 Once version and candidate scope are established, reconcile pending entries
 against changes actually included in that candidate. Missing entries require
 inspection of the underlying implementation; never copy generated notes blindly.

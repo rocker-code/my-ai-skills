@@ -614,13 +614,12 @@ Regras locais AGENTS.md e instruções do usuário, especialmente restrições m
 fortes, prevalecem; nenhuma permissão ou execução é concedida por este bloco.
 Estado, reservas, logs e evidências continuam no Git common dir do checkout.
 
-Retomada após crash/reboot ou nova sessão: para "continue de onde parou",
-"retome o desenvolvimento" ou pedido equivalente, leia primeiro a skill global
-resume-workflow; identifique por evidência o checkout/issue/milestone correto
-antes de escrever e depois use o milestone-orchestrator existente.
-Não confie somente na conversa anterior, em timestamp/PID ausente ou na
-última branch. Se houver escopo/posse ambíguos, preserve o trabalho e
-peça apenas a identificação necessária; nunca faça takeover inseguro.
+Para desenvolver uma issue ou milestone, ou retomar trabalho interrompido
+("continue de onde parou"), use a skill global develop. Verifique a issue,
+checkout, posse e provas antes de escrever. Planejamento e entrega usam
+sessões nativas distintas no mesmo checkout; aguarde a entrega comprovada
+antes de avançar no milestone. Em caso de escopo/posse ambíguos, preserve
+o trabalho e peça apenas a identificação necessária.
 
 OpenSpec no primeiro uso: confira `openspec context --json` e
 `openspec list --json` no root pretendido; inspecione o perfil real do CLI

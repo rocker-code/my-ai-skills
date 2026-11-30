@@ -107,8 +107,8 @@ O pré-flight estendido SHALL ser aplicado somente quando houver impacto transve
 
 ### Requirement: Integração ao fluxo e à revisão
 
-As skills de Explore, planejamento, Apply e auditoria de PR SHALL referenciar o pré-flight da política de testes compartilhada, sem criar nova etapa, comando de usuário ou checkpoint de aprovação. A revisão de PR MUST verificar que a rodada focal não foi apresentada como prova ampla, que divergências de política foram reconciliadas e que falhas preexistentes foram classificadas sem declarar aprovação de suíte exigida falhando. As cópias distribuídas da política MUST permanecer idênticas à fonte.
+As sessões de planejamento e implementação/entrega em `develop` e o revisor independente, quando exigido, SHALL usar o pré-flight da política de testes compartilhada, sem etapa, comando ou checkpoint de aprovação novos. O revisor MUST verificar que rodada focal não valeu como suíte ampla, divergências de política foram reconciliadas e falhas preexistentes foram classificadas sem aprovar suíte exigida falhando. As cópias distribuídas MUST permanecer idênticas à fonte.
 
 #### Scenario: Distribuição sincronizada
 - **WHEN** a política fonte é alterada
-- **THEN** todas as cópias embarcadas nas skills e no pacote do plugin são idênticas à fonte após a sincronização
+- **THEN** todas as cópias embarcadas nas skills e no pacote global vigente são idênticas à fonte após a sincronização

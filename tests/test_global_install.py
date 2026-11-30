@@ -64,7 +64,7 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
-    def install(self, *extra, revision=None, env=None, agents=("opencode",)):
+    def install(self, *extra, revision=None, env=None, agents=("opencode",), entry=ENTRY):
         # Test-only import injects a disposable Git transport into the internal
         # function; the actual public command has no source override.
         runner = ("import importlib.machinery,sys; "
@@ -72,7 +72,7 @@ class GlobalInstallTests(unittest.TestCase):
                   "source=sys.argv[2]; sys.argv=[sys.argv[1],*sys.argv[3:]]; "
                   "original=m.install; m.install=lambda args: original(args,source=source); "
                   "sys.exit(m.main())")
-        return call("python3", "-c", runner, str(ENTRY), str(self.source),
+        return call("python3", "-c", runner, str(entry), str(self.source),
                     "--revision", revision or self.revision,
                     *(arg for agent in agents for arg in ("--agent", agent)), *extra,
                     env=env or self.env, timeout=90)
@@ -109,7 +109,7 @@ class GlobalInstallTests(unittest.TestCase):
     def next_revision(self):
         (self.source / "skills/new-feature").mkdir()
         (self.source / "skills/new-feature/SKILL.md").write_text("---\nname: new-feature\n---\n")
-        (self.source / "skills/apply-issue/references/TEST_STRATEGY.md").write_text("updated reference\n")
+        (self.source / "skills/develop/references/TEST_STRATEGY.md").write_text("updated reference\n")
         (self.source / "scripts/issue-context").write_text("#!/usr/bin/env python3\nprint('updated helper')\n")
         self.git("add", "-A")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "next")
@@ -143,7 +143,7 @@ class GlobalInstallTests(unittest.TestCase):
                 self.assertIn("state=already current", repeated.stdout)
                 paths = (home / ".agents/skills" if agent == "codex"
                          else home / ".config/opencode/skills")
-                self.assertTrue((paths / "apply-issue/SKILL.md").is_file())
+                self.assertTrue((paths / "develop/SKILL.md").is_file())
                 self.assertFalse((home / (".config/opencode" if agent == "codex" else ".codex")).exists())
 
     def test_initial_selection_required_without_writes(self):
@@ -153,9 +153,9 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertFalse(self.data.exists())
 
     def test_orphan_managed_looking_link_is_not_adopted_after_interruption(self):
-        orphan = self.home / ".agents/skills/apply-issue"
+        orphan = self.home / ".agents/skills/develop"
         orphan.parent.mkdir(parents=True)
-        orphan.symlink_to(self.data / "active/skills/apply-issue")
+        orphan.symlink_to(self.data / "active/skills/develop")
         result = self.install(agents=("codex",))
         self.assertEqual(result.returncode, 1)
         self.assertIn("sem ownership", result.stderr)
@@ -200,7 +200,7 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertIn("agent=codex,opencode", added.stdout)
         self.assertEqual((manifest.read_bytes(), manifest.stat().st_mtime_ns), before)
         for root in (self.home / ".agents/skills", self.home / ".config/opencode/skills"):
-            self.assertEqual(os.readlink(root / "apply-issue"), str(self.data / "active/skills/apply-issue"))
+            self.assertEqual(os.readlink(root / "develop"), str(self.data / "active/skills/develop"))
         subset = self.install(agents=("codex",))
         self.assertEqual(subset.returncode, 0, subset.stderr)
         self.assertIn("agent=codex,opencode", subset.stdout)
@@ -255,14 +255,14 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertIn("sombreada", blocked.stderr)
         self.assertEqual(override.read_text(), "custom guidance")
         override.unlink()
-        config.write_text('[[skills.config]]\npath = "/some/skill/apply-issue"\nenabled = false\n')
+        config.write_text('[[skills.config]]\npath = "/some/skill/develop"\nenabled = false\n')
         self.assertIn("desabilitada", self.install(agents=(), env=env).stderr)
-        config.write_text('[[skills.config]]\nname = "apply-issue"\nenabled = false\n')
+        config.write_text('[[skills.config]]\nname = "develop"\nenabled = false\n')
         self.assertIn("desabilitada", self.install(agents=(), env=env).stderr)
         config.write_text('[[skills.config]]\npath = "/personal/unrelated"\nenabled = false\n')
         self.assertEqual(self.install(agents=(), env=env).returncode, 0)
         config.write_text('model = "keep-my-model"\n')
-        duplicate = custom / "skills/apply-issue"
+        duplicate = custom / "skills/develop"
         duplicate.mkdir(parents=True)
         self.assertIn("homônima", self.install(agents=(), env=env).stderr)
         self.assertEqual((self.data / "guidance.json").read_bytes(), before)
@@ -302,8 +302,8 @@ class GlobalInstallTests(unittest.TestCase):
             'skills.config = [{{ {selector} = "{value}", enabled = false }}]\n',
             '[[ "skills" . "config" ]]\n"{selector}" = "{value}"\n"enabled" = false\n',
         )
-        for selector, value in (("name", "apply-issue"), ("path", "/some/apply-issue/SKILL.md"),
-                                ("name", r"apply\u002dissue"), ("path", r"/some/apply\u002dissue")):
+        for selector, value in (("name", "develop"), ("path", "/some/develop/SKILL.md"),
+                                ("name", r"devel\u006fp"), ("path", r"/some/devel\u006fp")):
             for form in forms:
                 with self.subTest(selector=selector, form=form, value=value):
                     config.write_text(form.format(selector=selector, value=value))
@@ -317,11 +317,11 @@ class GlobalInstallTests(unittest.TestCase):
                     self.assertFalse((self.data / "active").exists())
         controls = (
             'model = "personal"\n',
-            'skills.config = [{name="apply-issue", enabled=true}]\n',
-            'skills.config = [{name="apply-issue"}]\n',
+            'skills.config = [{name="develop", enabled=true}]\n',
+            'skills.config = [{name="develop"}]\n',
             'skills.config = [{name="other-skill", enabled=false}]\n',
-            '# [[skills.config]]\n# name="apply-issue"\n# enabled=false\n',
-            "notes = '''\n[[skills.config]]\nname=\"apply-issue\"\nenabled=false\n'''\n",
+            '# [[skills.config]]\n# name="develop"\n# enabled=false\n',
+            "notes = '''\n[[skills.config]]\nname=\"develop\"\nenabled=false\n'''\n",
         )
         for text in controls:
             with self.subTest(control=text):
@@ -359,7 +359,7 @@ class GlobalInstallTests(unittest.TestCase):
             b'skills = 12',
             b'skills.config = "wrong"',
             b'skills.config = [12]',
-            b'skills.config = [{name="apply-issue", enabled="false"}]',
+            b'skills.config = [{name="develop", enabled="false"}]',
             b'skills.config = [{path=12, enabled=false}]',
             b'skills.config = [{enabled=false}]',
             b'#' + b'x' * (1024 * 1024),
@@ -393,13 +393,13 @@ class GlobalInstallTests(unittest.TestCase):
     def test_codex_local_diagnosis_and_explicit_reconciliation(self):
         self.assertEqual(self.install(agents=("codex",)).returncode, 0)
         project = self.root / "codex project"
-        local = project / ".agents/skills/apply-issue"
-        shutil.copytree(self.data / "active/skills/apply-issue", local)
+        local = project / ".agents/skills/develop"
+        shutil.copytree(self.data / "active/skills/develop", local)
         diagnosed = self.install("--project", str(project), agents=())
         self.assertIn("sombra local idêntica", diagnosed.stdout)
         self.assertTrue(local.exists())
         migrated = self.install("--project", str(project), "--reconcile-path",
-                                ".agents/skills/apply-issue", agents=())
+                                ".agents/skills/develop", agents=())
         self.assertEqual(migrated.returncode, 0, migrated.stderr)
         self.assertFalse(local.exists())
 
@@ -433,19 +433,19 @@ class GlobalInstallTests(unittest.TestCase):
 
     def test_simultaneous_skills_sh_alias_and_universal_migration_rolls_back_both(self):
         self.assertEqual(self.install().returncode, 0)
-        alias = self.home / ".config/opencode/skills/apply-issue"
+        alias = self.home / ".config/opencode/skills/develop"
         alias.unlink()
-        universal = self.home / ".agents/skills/apply-issue"
+        universal = self.home / ".agents/skills/develop"
         universal.parent.mkdir(parents=True)
-        shutil.copytree(self.data / "active/skills/apply-issue", universal)
+        shutil.copytree(self.data / "active/skills/develop", universal)
         alias.symlink_to(universal)
         lock = self.home / ".agents/.skill-lock.json"
-        lock.write_text(json.dumps({"skills": {"apply-issue": {
+        lock.write_text(json.dumps({"skills": {"develop": {
             "source": "rocker-code/my-ai-skills", "sourceType": "github",
-            "ref": self.revision, "skillPath": "skills/apply-issue/SKILL.md"}}}))
+            "ref": self.revision, "skillPath": "skills/develop/SKILL.md"}}}))
         original_lock = lock.read_bytes()
         before = (self.data / "guidance.json").read_bytes()
-        failed = self.install("--migrate-global-skill", "apply-issue", agents=("codex",),
+        failed = self.install("--migrate-global-skill", "develop", agents=("codex",),
                               env={**self.env, "MY_AI_SKILLS_FAIL_AT": "guidance"})
         self.assertEqual(failed.returncode, 1)
         self.assertIn("Falha simulada", failed.stderr)
@@ -453,10 +453,10 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertFalse(universal.is_symlink())
         self.assertTrue((universal / "SKILL.md").is_file())
         self.assertEqual((self.data / "guidance.json").read_bytes(), before)
-        migrated = self.install("--migrate-global-skill", "apply-issue", agents=("codex",))
+        migrated = self.install("--migrate-global-skill", "develop", agents=("codex",))
         self.assertEqual(migrated.returncode, 0, migrated.stderr)
         for link in (alias, universal):
-            self.assertEqual(os.readlink(link), str(self.data / "active/skills/apply-issue"))
+            self.assertEqual(os.readlink(link), str(self.data / "active/skills/develop"))
         self.assertEqual(lock.read_bytes(), original_lock)
         self.assertEqual(len(list((self.data / "migration-backups").iterdir())), 2)
 
@@ -493,17 +493,14 @@ class GlobalInstallTests(unittest.TestCase):
     def test_recovery_skill_is_discoverable_and_guidance_routes_new_sessions(self):
         installed = self.install()
         self.assertEqual(installed.returncode, 0, installed.stderr)
-        recovery = self.home / ".config/opencode/skills/resume-workflow/SKILL.md"
-        self.assertTrue(recovery.is_file())
-        self.assertEqual(recovery.read_text(),
-                         (self.source / "skills/resume-workflow/SKILL.md").read_text())
+        skill = self.home / ".config/opencode/skills/develop/SKILL.md"
+        self.assertTrue(skill.is_file())
+        self.assertEqual(skill.read_bytes(), (self.source / "skills/develop/SKILL.md").read_bytes())
         guidance = (self.home / ".config/opencode/AGENTS.md").read_text()
         self.assertIn("continue de onde parou", guidance)
-        self.assertIn("resume-workflow", guidance)
-        self.assertIn("milestone-orchestrator", guidance)
-        self.assertIn("takeover inseguro", guidance)
-        self.assertIn("RECOVERY_REQUIRED", recovery.read_text())
-        self.assertIn("unknown", recovery.read_text())
+        self.assertIn("skill global develop", guidance)
+        self.assertIn("sessões nativas distintas", guidance)
+        self.assertIn("escopo/posse ambíguos", guidance)
 
     def test_update_two_consumers_and_failure_states(self):
         first = self.install()
@@ -527,7 +524,7 @@ class GlobalInstallTests(unittest.TestCase):
             consumer.mkdir()
             self.assertEqual((self.home / ".config/opencode/skills/new-feature/SKILL.md").read_bytes(),
                              (self.source / "skills/new-feature/SKILL.md").read_bytes())
-            self.assertEqual((self.data / "active/skills/apply-issue/references/TEST_STRATEGY.md").read_text(), "updated reference\n")
+            self.assertEqual((self.data / "active/skills/develop/references/TEST_STRATEGY.md").read_text(), "updated reference\n")
             self.assertEqual((self.data / "active/scripts/issue-context").read_bytes(),
                              (self.source / "scripts/issue-context").read_bytes())
             self.assertFalse((consumer / ".ai-workflow").exists())
@@ -680,7 +677,7 @@ class GlobalInstallTests(unittest.TestCase):
         transport = self.root / "transport"
         transport.mkdir()
         pinned = call("git", "show",
-                      "7c4cfb4433c4f56b9af463759e8215174b5b9663:scripts/install-global",
+                      "d1c9f27d757e62e2cab82f156b10fad25dda3574:scripts/install-global",
                       cwd=ROOT)
         self.assertEqual(pinned.returncode, 0, pinned.stderr)
         entry = transport / "install-global"
@@ -726,7 +723,7 @@ class GlobalInstallTests(unittest.TestCase):
         config = self.home / ".codex/config.toml"
         if "codex" in agents:
             config.parent.mkdir(parents=True)
-            config.write_text('skills.config = [{name="apply-issue", enabled=false}]\n')
+            config.write_text('skills.config = [{name="develop", enabled=false}]\n')
             blocked = call("sh", str(ROOT / "scripts/install.sh"),
                            *(arg for agent in agents for arg in ("--agent", agent)),
                            cwd=self.root, env=env)
@@ -787,16 +784,16 @@ class GlobalInstallTests(unittest.TestCase):
     def test_legacy_global_lock_collision_and_authorized_migration(self):
         self.assertEqual(self.install().returncode, 0)
         config = self.home / ".config/opencode"
-        link = config / "skills/apply-issue"
+        link = config / "skills/develop"
         link.unlink()
-        legacy = self.home / ".agents/skills/apply-issue"
+        legacy = self.home / ".agents/skills/develop"
         legacy.parent.mkdir(parents=True)
-        shutil.copytree(self.data / "active/skills/apply-issue", legacy)
+        shutil.copytree(self.data / "active/skills/develop", legacy)
         link.symlink_to(legacy)
         lock = self.home / ".agents/.skill-lock.json"
         lock.write_text(json.dumps({"version": 3, "skills": {
-            "apply-issue": {"source": "rocker-code/my-ai-skills", "sourceType": "github",
-                            "ref": self.revision, "skillPath": "skills/apply-issue/SKILL.md"},
+            "develop": {"source": "rocker-code/my-ai-skills", "sourceType": "github",
+                            "ref": self.revision, "skillPath": "skills/develop/SKILL.md"},
             "unrelated": {"source": "elsewhere/tools", "sourceType": "github"}}}))
         other = config / "skills/unrelated"
         other.mkdir()
@@ -806,11 +803,11 @@ class GlobalInstallTests(unittest.TestCase):
         for origin in ("elsewhere/tools", None):
             record = json.loads(original_lock)
             if origin is None:
-                record["skills"].pop("apply-issue")
+                record["skills"].pop("develop")
             else:
-                record["skills"]["apply-issue"]["source"] = origin
+                record["skills"]["develop"]["source"] = origin
             lock.write_text(json.dumps(record))
-            blocked = self.install("--migrate-global-skill", "apply-issue", revision=revision)
+            blocked = self.install("--migrate-global-skill", "develop", revision=revision)
             self.assertIn("outra origem, alterada ou sem baseline", blocked.stderr)
             self.assertTrue(link.is_symlink())
         lock.write_bytes(original_lock)
@@ -824,11 +821,11 @@ class GlobalInstallTests(unittest.TestCase):
             self.assertTrue(link.is_symlink())
         shutil.rmtree(legacy)
         # The verified active A snapshot, not the B working checkout.
-        shutil.copytree(self.data / "versions" / self.revision / "skills/apply-issue", legacy)
-        migrated = self.install("--migrate-global-skill", "apply-issue", revision=revision)
+        shutil.copytree(self.data / "versions" / self.revision / "skills/develop", legacy)
+        migrated = self.install("--migrate-global-skill", "develop", revision=revision)
         self.assertEqual(migrated.returncode, 0, migrated.stderr)
         self.assertTrue(link.is_symlink())
-        self.assertEqual(os.readlink(link), str(self.data / "active/skills/apply-issue"))
+        self.assertEqual(os.readlink(link), str(self.data / "active/skills/develop"))
         self.assertTrue(legacy.is_dir())
         self.assertEqual((other / "SKILL.md").read_text(), "unrelated")
         self.assertIn("migrated:", migrated.stdout)
@@ -867,30 +864,30 @@ class GlobalInstallTests(unittest.TestCase):
         project = self.root / "project"
         other = self.root / "other-project"
         for repo in (project, other):
-            local = repo / ".opencode/skills/apply-issue"
+            local = repo / ".opencode/skills/develop"
             local.parent.mkdir(parents=True)
-            shutil.copytree(self.data / "versions" / self.revision / "skills/apply-issue", local)
+            shutil.copytree(self.data / "versions" / self.revision / "skills/develop", local)
             rules = repo / "AGENTS.md"
             rules.write_text("# Local custom rules\n")
         result = self.install("--project", str(project), revision=revision)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("state=partial", result.stdout)
         self.assertIn("sombra local idêntica", result.stdout)
-        self.assertTrue((project / ".opencode/skills/apply-issue").exists())
-        self.assertTrue((other / ".opencode/skills/apply-issue").exists())
+        self.assertTrue((project / ".opencode/skills/develop").exists())
+        self.assertTrue((other / ".opencode/skills/develop").exists())
         authorized = self.install("--project", str(project), "--reconcile-path",
-                                  ".opencode/skills/apply-issue", "--baseline-revision", self.revision,
+                                  ".opencode/skills/develop", "--baseline-revision", self.revision,
                                   revision=revision)
         self.assertEqual(authorized.returncode, 0, authorized.stderr)
-        self.assertFalse((project / ".opencode/skills/apply-issue").exists())
-        self.assertTrue((other / ".opencode/skills/apply-issue").exists())
+        self.assertFalse((project / ".opencode/skills/develop").exists())
+        self.assertTrue((other / ".opencode/skills/develop").exists())
         self.assertEqual((project / "AGENTS.md").read_text(), "# Local custom rules\n")
         self.assertTrue(list((self.data / "migration-backups").iterdir()))
 
     def test_local_only_package_collisions_and_custom_precedence(self):
         self.assertEqual(self.install().returncode, 0)
         project = self.root / "project"
-        for name in ("openspec-apply-change", "completely-unrelated", "apply-issue"):
+        for name in ("openspec-apply-change", "completely-unrelated", "develop"):
             local = project / ".opencode/skills" / name
             local.mkdir(parents=True)
             (local / "SKILL.md").write_text("custom\n")
@@ -898,22 +895,22 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("state=partial", result.stdout)
         self.assertIn("precedência local sobre global", result.stdout)
-        self.assertIn("apply-issue", result.stdout)
+        self.assertIn("develop", result.stdout)
         self.assertNotIn("openspec-apply-change", result.stdout)
         self.assertNotIn("completely-unrelated", result.stdout)
 
     def test_backup_symlink_and_ancestor_are_rejected_without_moves(self):
         self.assertEqual(self.install().returncode, 0)
         project = self.root / "project"
-        local = project / ".opencode/skills/apply-issue"
+        local = project / ".opencode/skills/develop"
         local.parent.mkdir(parents=True)
-        shutil.copytree(self.data / "active/skills/apply-issue", local)
+        shutil.copytree(self.data / "active/skills/develop", local)
         outside = self.root / "outside"
         outside.mkdir()
         backups = self.data / "migration-backups"
         backups.symlink_to(outside)
         result = self.install("--project", str(project), "--reconcile-path",
-                              ".opencode/skills/apply-issue")
+                              ".opencode/skills/develop")
         self.assertIn("symlink não confiável", result.stderr)
         self.assertTrue(local.exists())
         self.assertEqual(list(outside.iterdir()), [])
@@ -922,20 +919,20 @@ class GlobalInstallTests(unittest.TestCase):
         alias = self.root / "alias"
         alias.symlink_to(project, target_is_directory=True)
         result = self.install("--project", str(alias), "--reconcile-path",
-                              ".opencode/skills/apply-issue")
+                              ".opencode/skills/develop")
         self.assertIn("symlink", result.stderr)
         self.assertTrue(local.exists())
 
     def test_project_symlink_parent_and_modified_root_mode(self):
         self.assertEqual(self.install().returncode, 0)
         project = self.root / "project"
-        local = project / ".opencode/skills/apply-issue"
+        local = project / ".opencode/skills/develop"
         local.parent.mkdir(parents=True)
-        shutil.copytree(self.data / "active/skills/apply-issue", local)
+        shutil.copytree(self.data / "active/skills/develop", local)
         mode = local.stat().st_mode & 0o777
         local.chmod(0o700 if mode != 0o700 else 0o755)
         result = self.install("--project", str(project), "--reconcile-path",
-                              ".opencode/skills/apply-issue")
+                              ".opencode/skills/develop")
         self.assertIn("sem baseline", result.stderr)
         self.assertTrue(local.exists())
         alias = self.root / "alias"
@@ -952,7 +949,7 @@ class GlobalInstallTests(unittest.TestCase):
     def test_cross_device_preflight_refuses_all_migrations(self):
         self.assertEqual(self.install().returncode, 0)
         project = self.root / "project"
-        for name in ("apply-issue", "prepare-pr"):
+        for name in ("develop", "solution-review"):
             local = project / ".opencode/skills" / name
             local.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(self.data / "active/skills" / name, local)
@@ -970,11 +967,11 @@ class GlobalInstallTests(unittest.TestCase):
         args = types.SimpleNamespace(agent=["opencode"], revision=self.revision,
                                      migrate_global_skill=[], project=str(project),
                                      baseline_revision=None,
-                                     reconcile_path=[".opencode/skills/apply-issue", ".opencode/skills/prepare-pr"])
+                                     reconcile_path=[".opencode/skills/develop", ".opencode/skills/solution-review"])
         with mock.patch.dict(os.environ, self.env), mock.patch.object(Path, "stat", cross_device):
             with self.assertRaisesRegex(module.InstallError, "entre filesystems"):
                 module.install(args, source=str(self.source))
-        for name in ("apply-issue", "prepare-pr"):
+        for name in ("develop", "solution-review"):
             self.assertTrue((parent / name).exists())
         self.assertEqual(list((self.data / "migration-backups").iterdir()), [])
 
@@ -983,23 +980,23 @@ class GlobalInstallTests(unittest.TestCase):
         project = self.root / "project"
         parent = project / ".opencode/skills"
         parent.mkdir(parents=True)
-        for name in ("apply-issue", "prepare-pr"):
+        for name in ("develop", "solution-review"):
             shutil.copytree(self.data / "active/skills" / name, parent / name)
         module = importlib.machinery.SourceFileLoader("installer_exdev", str(ENTRY)).load_module()
         original = Path.rename
         def rename(path, target):
-            if path == parent / "prepare-pr":
+            if path == parent / "solution-review":
                 raise OSError(errno.EXDEV, "cross-device link")
             return original(path, target)
         args = types.SimpleNamespace(agent=["opencode"], revision=self.revision,
                                      migrate_global_skill=[], project=str(project),
                                      baseline_revision=None,
-                                     reconcile_path=[".opencode/skills/apply-issue", ".opencode/skills/prepare-pr"])
+                                     reconcile_path=[".opencode/skills/develop", ".opencode/skills/solution-review"])
         with mock.patch.dict(os.environ, self.env), mock.patch.object(Path, "rename", rename):
             with self.assertRaisesRegex(module.InstallError, "backups anteriores revertidos"):
                 module.install(args, source=str(self.source))
-        self.assertTrue((parent / "apply-issue").exists())
-        self.assertTrue((parent / "prepare-pr").exists())
+        self.assertTrue((parent / "develop").exists())
+        self.assertTrue((parent / "solution-review").exists())
         self.assertEqual(list((self.data / "migration-backups").iterdir()), [])
 
     def test_untrusted_test_source_and_local_without_baseline(self):
@@ -1011,10 +1008,10 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertFalse(self.data.exists())
         self.assertEqual(self.install().returncode, 0)
         project = self.root / "project"
-        local = project / ".opencode/skills/apply-issue"
+        local = project / ".opencode/skills/develop"
         local.mkdir(parents=True)
         (local / "SKILL.md").write_text("custom")
-        result = self.install("--project", str(project), "--reconcile-path", ".opencode/skills/apply-issue")
+        result = self.install("--project", str(project), "--reconcile-path", ".opencode/skills/develop")
         self.assertIn("sem baseline", result.stderr)
         self.assertEqual((local / "SKILL.md").read_text(), "custom")
 
@@ -1036,15 +1033,14 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertEqual(allowed.returncode, 0, allowed.stderr)
         self.assertFalse((project / ".ai-workflow/protocol").exists())
         self.assertEqual((project / "CLAUDE.md").read_text(), "keep project rules")
-        routing = (ROOT / "skills/update-ai-workflow/SKILL.md").read_text()
-        self.assertIn("ordinary development", routing)
-        self.assertIn("Web-only", routing)
-        self.assertIn("A separate\n   explicit request", routing)
-        self.assertNotIn("npx skills add", routing)
+        for readme in ("README.md", "README.en.md"):
+            text = (ROOT / readme).read_text()
+            self.assertIn("/main/scripts/update.sh | sh", text)
+            self.assertNotIn("npx skills add", text)
 
     def test_published_recipe_matches_verified_entry_and_parity(self):
-        revision = "7c4cfb4433c4f56b9af463759e8215174b5b9663"
-        published = "93cd9371b602a47c66b6bc3b20be448f6c124fc88b10a9f5d041f611dddc1a5f"
+        revision = "d1c9f27d757e62e2cab82f156b10fad25dda3574"
+        published = "92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310"
         # The launcher pins immutable commit A with the finished 2.x installer.
         pinned_entry = subprocess.check_output(
             ["git", "show", f"{revision}:scripts/install-global"], cwd=ROOT)
@@ -1070,7 +1066,7 @@ class GlobalInstallTests(unittest.TestCase):
     def test_published_recipe_in_disposable_home(self):
         # Transport is mocked, but README pipelines, launcher, digest check,
         # pinned installer and Git snapshot installation execute unchanged.
-        revision = "7c4cfb4433c4f56b9af463759e8215174b5b9663"
+        revision = "d1c9f27d757e62e2cab82f156b10fad25dda3574"
         curl = self.bin / "curl"
         curl.write_text("#!/bin/sh\n"
                          "case \"$2\" in\n"
@@ -1151,8 +1147,8 @@ class GlobalInstallTests(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, info["mode"])
         self.assertTrue((active / "scripts/worktree_registry.py").exists())
         self.assertFalse((active / "plugins").exists())
-        self.assertTrue((config / "skills/apply-issue/SKILL.md").exists())
-        self.assertTrue((config / "skills/apply-issue").is_symlink())
+        self.assertTrue((config / "skills/develop/SKILL.md").exists())
+        self.assertTrue((config / "skills/develop").is_symlink())
         before = (config / "AGENTS.md").read_bytes()
         second = self.install()
         self.assertEqual(second.returncode, 0, second.stderr)
@@ -1318,9 +1314,57 @@ class GlobalInstallTests(unittest.TestCase):
                     path.write_bytes(original)
                     path.chmod(mode)
 
+    def test_upgrade_the_pre_consolidation_catalog_for_each_selection(self):
+        base = "a9701d493ec0ccd48d23847b0039a7ef1c86cd02"
+        self.git("fetch", "-q", "--", str(ROOT), base)
+        legacy_entry = self.root / "legacy-install-global"
+        legacy_entry.write_bytes(subprocess.check_output(
+            ["git", "show", f"{base}:scripts/install-global"], cwd=self.source))
+        canonical = {item.parent.name for item in (ROOT / "skills").glob("*/SKILL.md")}
+        for agents in (("opencode",), ("codex",), ("opencode", "codex")):
+            with self.subTest(agents=agents):
+                home = self.root / ("upgrade-" + "-".join(agents))
+                home.mkdir()
+                env = {**self.env, "HOME": str(home), "CODEX_HOME": str(home / ".codex"),
+                       "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
+                       "XDG_CACHE_HOME": str(home / ".cache")}
+                env["PATH"] = str(home / ".local/bin") + os.pathsep + self.env["PATH"]
+                agent_roots = {"opencode": home / ".config/opencode/skills", "codex": home / ".agents/skills"}
+                native = home / ".agents/skills/openspec-explore/SKILL.md"
+                native.parent.mkdir(parents=True)
+                native.write_text("keep native skill\n")
+                first = self.install(revision=base, agents=agents, env=env, entry=legacy_entry)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                data = home / ".local/share/my-ai-skills"
+                old = os.readlink(data / "active")
+                previous = {}
+                for agent in agents:
+                    root = agent_roots[agent]
+                    previous[agent] = {p.name: os.readlink(p) for p in root.iterdir() if p.is_symlink()}
+                    self.assertIn("apply-issue", previous[agent])
+                    self.assertIn("resume-workflow", previous[agent])
+                    custom = root / "custom/SKILL.md"
+                    custom.parent.mkdir()
+                    custom.write_text("keep custom skill\n")
+                denied = self.install(agents=(), env={**env, "MY_AI_SKILLS_FAIL_AT": "guidance"})
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertEqual(os.readlink(data / "active"), old)
+                for agent, links in previous.items():
+                    self.assertEqual({p.name: os.readlink(p) for p in agent_roots[agent].iterdir()
+                                      if p.is_symlink()}, links)
+                updated = self.install(agents=(), env=env)
+                self.assertEqual(updated.returncode, 0, updated.stderr)
+                actual = json.loads((data / "guidance.json").read_text())
+                self.assertEqual(set(actual["agents"]), set(agents))
+                for agent in agents:
+                    root = agent_roots[agent]
+                    self.assertEqual({p.name for p in root.iterdir() if p.is_symlink()}, canonical)
+                    self.assertEqual((root / "custom/SKILL.md").read_text(), "keep custom skill\n")
+                self.assertEqual(native.read_text(), "keep native skill\n")
+
     def test_removed_skill_reconciliation_and_rollback(self):
         self.assertEqual(self.install().returncode, 0)
-        name = "apply-issue"
+        name = "develop"
         link = self.home / ".config/opencode/skills" / name
         lock = self.home / ".agents/.skill-lock.json"
         lock.parent.mkdir(parents=True)

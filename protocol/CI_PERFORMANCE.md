@@ -1,18 +1,7 @@
 # CI Performance Protocol
 
-## Automatic routing
-Apply this protocol inside the existing workflow; never require the owner to invoke a performance skill manually.
-- native OpenSpec Explore: invoke ci-performance-audit in diagnosis mode when the issue targets CI/test speed, cost, fixtures, caching, sharding or test selection.
-- implement-issue: use optimize-ci for performance issues after diagnosis. It supplies experiment requirements to the normal OpenSpec plan; it is not a second planner.
-- apply-issue: use optimize-ci for validated performance work. For ordinary feature work changing expensive fixtures, discovery or CI setup, apply its preservation checklist without adding unrelated optimizations.
-- prepare-pr and pr-audit: route relevant workflow/test-infrastructure changes to ci-performance-audit in review mode. An ordinary behavior test addition needs a lightweight cost/coverage check; deep benchmarking is warranted by material cost or selection/setup changes, not by every test file.
-- post-pr-audit: consume the existing current-head performance review. Re-audit only invalidated evidence; do not invent a new benchmark at the final gate.
-- kaizen: diagnose evidenced recurring slowdown or performance regression. Record a scoped follow-up in the existing evidence ledger; create issues, change CI or start implementation only within the selected authorization.
-- milestone-orchestrator: carry these routes in worker handoffs, schedule experiments without contaminating comparisons, and reuse verified evidence.
-
-If a selectively installed environment lacks either specialist, report that capability gap and use the visible preservation checklist within the caller. Do not claim the specialist ran or that an unverified optimization passed. Ordinary unrelated work can continue; missing required optimization evidence remains unverified. Install both specialists with the workflow bundle for complete automatic routing.
-
-A trigger adds domain expertise to an existing stage, not a new lifecycle, approval checkpoint or mandatory hosted job. Preserve OpenSpec, fresh Apply sessions, independent review and repository merge policy.
+## Within development and review
+Use this checklist when CI/test speed, cost, fixtures, caching, sharding or selection is in scope. In planning, diagnose the current behavior, define the comparison and keep the experiment in the native proposal. When ordinary feature work touches expensive fixtures or test setup, check cost and proof preservation proportionately. Reuse verified evidence in delivery and independent review; reassess only what changed. Consult relevant externally installed expertise in solution review when available. No installation or new gate is implied.
 
 ## Preservation contract
 Before optimizing, inventory the obligations of affected jobs: requirements and proving scenarios, tools and configuration, services/readiness, isolation, discovery, failure propagation, artifacts/coverage consumers, permissions and required checks. Record existing exclusions and skips instead of presenting them as new savings.
@@ -31,4 +20,4 @@ Record cache-hit and cold/miss behavior; include restore/upload/extraction, key 
 ## Review and completion
 Use the existing REVIEW_POLICY severity and merge gates. Weakened proof or broken required gates are correctness findings. A minor slowdown does not become an invented merge blocker.
 For optimization acceptance, report comparable before/after, retained obligations, adopted/rejected hypotheses, cost, stability and rollback. Missing evidence means unverified benefit, not success.
-When an on-demand Kaizen review is requested, compare available project CI runs for regression/follow-up. No permanent polling, scheduled automation, deployment, automatic issue creation or unrequested pipeline execution is implied.
+When a process-improvement review is explicitly requested, compare available project CI runs for regression/follow-up. No permanent polling, scheduled automation, deployment, automatic issue creation or unrequested pipeline execution is implied.
