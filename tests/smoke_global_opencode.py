@@ -28,6 +28,8 @@ def main():
         raise RuntimeError("Real opencode V2 and openspec CLIs required")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     base = Path(tempfile.mkdtemp(prefix="smoke-global-opencode-"))
+    scratch = base / "tmp"
+    scratch.mkdir()
     home = base / "home"
     home.mkdir()
     tools = base / "tools"
@@ -35,7 +37,7 @@ def main():
     for name in ("git", "gh", "jq", "curl", "python3", "openspec", "opencode"):
         (tools / name).symlink_to(shutil.which(name))
     env = {key: os.environ[key] for key in ("PATH", "LANG", "TERM") if key in os.environ}
-    env.update(HOME=str(home), PATH=f"{home}/.local/bin:{tools}:/usr/bin:/bin",
+    env.update(HOME=str(home), TMPDIR=str(scratch), PATH=f"{home}/.local/bin:{tools}:/usr/bin:/bin",
                CODEX_HOME=str(home / ".codex"), XDG_CONFIG_HOME=str(home / ".config"),
                XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
                XDG_STATE_HOME=str(home / ".local/state"), OPENSPEC_TELEMETRY="0",

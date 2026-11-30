@@ -116,6 +116,8 @@ def main():
         raise RuntimeError("BLOCKED: real Codex and OpenSpec CLIs required; no OpenCode fallback")
     base = Path(tempfile.mkdtemp(prefix="smoke-global-codex-"))
     base.chmod(0o700)
+    scratch = base / "tmp"
+    scratch.mkdir()
     home = base / "home"
     codex_home = home / ".codex"
     codex_home.mkdir(parents=True, mode=0o700)
@@ -127,7 +129,7 @@ def main():
             raise RuntimeError(f"BLOCKED: missing {name}")
         (tools / name).symlink_to(executable)
     env = {key: os.environ[key] for key in ("LANG", "TERM") if key in os.environ}
-    env.update(HOME=str(home), CODEX_HOME=str(codex_home),
+    env.update(HOME=str(home), TMPDIR=str(scratch), CODEX_HOME=str(codex_home),
                XDG_CONFIG_HOME=str(home / ".config"), XDG_DATA_HOME=str(home / ".local/share"),
                XDG_CACHE_HOME=str(home / ".cache"), XDG_STATE_HOME=str(home / ".local/state"),
                PATH=f"{home}/.local/bin:{tools}:/usr/bin:/bin",
