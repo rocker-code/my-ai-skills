@@ -12,6 +12,10 @@
 
 - As skills `create-issue` e `refine-issue` passam a atender Web e CLI com um único padrão de autoria. Projetos Web existentes precisam atualizar o bloco de instruções do README. [#85](https://github.com/rocker-code/my-ai-skills/issues/85)
 
+### Removido
+
+- As integrações locais do OpenSpec deixam de vir versionadas no clone. Se as skills estiverem ausentes após clonar ou atualizar o repositório, gere-as pelo OpenSpec no perfil local autorizado. [#78](https://github.com/rocker-code/my-ai-skills/issues/78)
+
 ## [0.1.0] - 2026-11-27
 
 Primeira versão de desenvolvimento, sem promessa de API estável. Consolida o conteúdo integrado em `main` até a PR [#83](https://github.com/rocker-code/my-ai-skills/pull/83).
