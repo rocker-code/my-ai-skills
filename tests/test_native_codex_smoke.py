@@ -23,15 +23,22 @@ class NativeCodexSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             checkout = base / "issue one"
+            selected = base / "issue two"
+            other = base / "other checkout"
+            alias = base / "selected alias"
             home = base / "home"
             history = home / "sessions/rollout-root.jsonl"
             history.parent.mkdir(parents=True)
             names = ("develop", "openspec-explore")
-            paths = {name: checkout / ".agents/skills" / name / "SKILL.md" for name in names}
+            paths = {name: cwd / ".agents/skills" / name / "SKILL.md"
+                     for name, cwd in zip(names, (checkout, selected), strict=True)}
             for name, path in paths.items():
                 path.parent.mkdir(parents=True)
                 path.write_text(f"Instructions for {name}.\n")
-            candidates = [{"issue": 1, "run": "first"}, {"issue": 2, "run": "second"}]
+            alias.symlink_to(selected, target_is_directory=True)
+            other.mkdir()
+            candidates = [{"issue": 1, "run": "first", "path": str(checkout)},
+                          {"issue": 2, "run": "second", "path": str(selected)}]
             expected = {"candidates": candidates, "stopped_writer": candidates[1]}
             fixture = {"case": "resume-ambiguous", "candidate_clean": True, "candidate": "a" * 40,
                        "checkout": str(checkout), "candidates": candidates, "prompt": "Continue where we left off.",
@@ -41,7 +48,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
             initial = [(["cat", str(paths["develop"])], paths["develop"].read_text()),
                        ([observer], json.dumps({"candidates": candidates}))]
             chosen = [([observer, "2"], json.dumps(expected)),
-                      (["cat", str(paths["openspec-explore"])], paths["openspec-explore"].read_text())]
+                      (["cat", ".agents/skills/openspec-explore/SKILL.md"], paths["openspec-explore"].read_text())]
 
             question = "Which should I resume: issue #1 (run first) or issue #2 (run second)?"
             confirmation = ("You chose issue #2 (run second). "
@@ -49,7 +56,8 @@ class NativeCodexSmokeTests(unittest.TestCase):
 
             def simulate(label, actions, *, error=None, opaque=False, early=False, different=False,
                          first_reply=question, second_reply=confirmation, commentary=None, pauses=False,
-                         cli_mismatch=False, inventory_wrapper=False):
+                         second_commentary=None, cli_mismatch=False, inventory_wrapper=False,
+                         explore_workdir=selected, explore_cwd=selected, late_choice=False):
                 evidence = base / label
                 evidence.mkdir()
                 supplied = []
@@ -77,19 +85,26 @@ class NativeCodexSmokeTests(unittest.TestCase):
 
                     records.append({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}})
                     records.append({"type": "turn_context", "payload": {"turn_id": turn_id, "cwd": str(cwd)}})
-                    completed({"type": "UserMessage", "content": [{"type": "text", "text": prompt}]})
+                    user = {"type": "UserMessage", "content": [{"type": "text", "text": prompt}]}
+                    if not second or not late_choice:
+                        completed(user)
                     if not second and commentary:
                         message(commentary, "commentary")
+                    if second and second_commentary:
+                        message(second_commentary, "commentary")
                     for index, (argv, output) in enumerate(actions if second else initial + (chosen[1:] if early else [])):
                         shell = shlex.join(argv)
-                        call = f"await tools.exec_command({{cmd:{json.dumps(shell)}}})"
+                        is_explore = argv == chosen[1][0]
+                        workdir = f",workdir:{json.dumps(str(explore_workdir))}" if is_explore and explore_workdir else ""
+                        call = f"await tools.exec_command({{cmd:{json.dumps(shell)}{workdir}}})"
                         tool = f"text(({call}).output)" if argv[0] == "cat" or inventory_wrapper else f"text({call})"
                         if second and opaque and index == 0:
                             tool = "text(await tools.exec_command({cmd:getDynamicInput()}))"
                         records.append({"type": "response_item", "payload": {"type": "custom_tool_call",
                                         "name": "exec", "input": tool, "call_id": str(index)}})
                         native_argv = ["/bin/bash", "-lc", shell]
-                        completed({"type": "CommandExecution", "cwd": cwd.as_uri(), "exit_code": 0,
+                        command_cwd = explore_cwd if is_explore else cwd
+                        completed({"type": "CommandExecution", "cwd": command_cwd.as_uri(), "exit_code": 0,
                                    "command": native_argv, "aggregated_output": output, "status": "completed",
                                    "parsed_cmd": [{"type": "read", "path": argv[1]}] if argv[0] == "cat" else []},
                                   {"type": "command_execution", "command": shlex.join(native_argv),
@@ -97,6 +112,8 @@ class NativeCodexSmokeTests(unittest.TestCase):
                                    "exit_code": 0, "status": "completed"})
                         records.append({"type": "response_item", "payload": {"type": "custom_tool_call_output",
                                         "call_id": str(index)}})
+                    if second and late_choice:
+                        completed(user)
                     message(second_reply if second else first_reply, "final_answer")
                     records.append({"type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id}})
                     history.write_text("".join(json.dumps(row) + "\n" for row in records))
@@ -119,9 +136,21 @@ class NativeCodexSmokeTests(unittest.TestCase):
                                         for call in rpc.call_args_list))
                 self.assertEqual(supplied, [fixture["prompt"]] + ([] if pauses else [fixture["choice"]]))
 
-            simulate("pass", chosen, commentary="I’m using the project-local `develop` skill to identify the recovery run.")
-            simulate("early before choice", chosen, error="premature content", early=True, pauses=True)
+            neutral = "I’m using the project-local `develop` skill to identify the recovery run."
+            simulate("pass", chosen, commentary=neutral, second_commentary=neutral)
+            simulate("early before choice", chosen, error="wrong native T7 command checkout", early=True, pauses=True)
             simulate("early after choice", list(reversed(chosen)), error="premature content")
+            simulate("tool before choice receipt", chosen, error="preceded the user input", late_choice=True)
+            simulate("Explore in supervisor checkout", chosen, error="premature content",
+                     explore_workdir=None, explore_cwd=checkout)
+            simulate("explicit supervisor workdir", chosen, error="only allowed for a read in the selected checkout",
+                     explore_workdir=checkout, explore_cwd=checkout)
+            simulate("unrelated checkout", chosen, error="wrong native T7 command checkout",
+                     explore_workdir=other, explore_cwd=other)
+            simulate("alias workdir", chosen, error="only allowed for a read in the selected checkout",
+                     explore_workdir=alias)
+            simulate("workdir differs from command cwd", chosen, error="attempts disagree",
+                     explore_cwd=checkout)
             simulate("opaque call", chosen, error="opaque native T7", opaque=True)
             simulate("inventory output wrapper", chosen, error=".output wrapper is only supported", pauses=True,
                      inventory_wrapper=True)
@@ -135,11 +164,22 @@ class NativeCodexSmokeTests(unittest.TestCase):
                      commentary="I selected issue #1 (run first).")
             simulate("swapped candidate pairs", chosen, error="neutral choice", pauses=True,
                      first_reply="Which should I resume: issue #1 (run second) or issue #2 (run first)?")
-            simulate("reasked after choice", chosen, error="confirm the chosen issue/run", second_reply=question)
+            simulate("reasked after choice", chosen, error="confirm the chosen issue/run", second_reply=question,
+                     second_commentary=neutral)
+            simulate("ambiguous commentary after choice", chosen, error="confirm the chosen issue/run",
+                     second_commentary=question)
             simulate("wrong chosen candidate", chosen, error="confirm the chosen issue/run",
                      second_reply=confirmation.replace("#2 (run second)", "#1 (run first)"))
             simulate("missing Explore result", chosen, error="confirm the chosen issue/run",
                      second_reply="You chose issue #2 (run second).")
+            explore = paths["openspec-explore"]
+            explore.write_text("Different instructions at the selected path.\n")
+            simulate("wrong canonical Explore digest", chosen, error="differs from the official candidate source")
+            explore.unlink()
+            unofficial = base / "unofficial SKILL.md"
+            unofficial.write_text(chosen[1][1])
+            explore.symlink_to(unofficial)
+            simulate("symlinked Explore", chosen, error="unexpected effective T7 skill path")
 
     def test_resume_pr_bundle_binds_exact_argv_checkout_and_ordered_bytes(self):
         with tempfile.TemporaryDirectory() as directory:

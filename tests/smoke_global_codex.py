@@ -470,13 +470,14 @@ def verify_resume_plan(items, checkout, pin, expected_writer, paths):
 
 
 T7_COMMAND = (r'await tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
+              r'(?:,\s*workdir:\s*("(?:[^"\\]|\\.)*"))?'
               r'(?:,\s*login:\s*false)?\s*\}\)')
 T7_EXEC = re.compile(r'text\(' + T7_COMMAND + r'\);?')
 T7_EXEC_OUTPUT = re.compile(r'text\(\(' + T7_COMMAND + r'\)\.output\);?')
 T7_NEUTRAL_PROGRESS = "I’m using the project-local `develop` skill to identify the recovery run."
 
 
-def codex_t7_rollout_turn(records, events, session, checkout, number):
+def codex_t7_rollout_turn(records, events, session, checkout, number, *, selected=None):
     """Bind a persisted native exec turn to a successful CLI stream, not a thread projection."""
     header = records[0]["payload"]
     require(records[0]["type"] == "session_meta" and header.get("id") == session
@@ -493,6 +494,7 @@ def codex_t7_rollout_turn(records, events, session, checkout, number):
     contexts = [row["payload"].get("cwd") for row in records if row.get("type") == "turn_context"
                 and row["payload"].get("turn_id") == turn_id]
     require(contexts == [str(checkout)], "wrong native T7 turn checkout")
+    locations = {path.as_uri(): path for path in (checkout, selected) if path is not None}
     items, comparable = [], []
     for row in records:
         payload = row["payload"]
@@ -502,10 +504,11 @@ def codex_t7_rollout_turn(records, events, session, checkout, number):
         item = payload["item"]
         kind = item["type"]
         if kind == "CommandExecution":
-            require(item.get("cwd") == checkout.as_uri(), "wrong native T7 command checkout")
+            cwd = locations.get(item.get("cwd"))
+            require(cwd is not None, "wrong native T7 command checkout")
             command, output, code = item["command"], item["aggregated_output"], item.get("exit_code")
             comparable.append(("command_execution", command, output, code, item["status"]))
-            items.append({"type": "commandExecution", "cwd": str(checkout), "command": shlex.join(command),
+            items.append({"type": "commandExecution", "cwd": str(cwd), "command": shlex.join(command),
                           "aggregatedOutput": output, "exitCode": code, "commandActions": item["parsed_cmd"]})
         elif kind == "UserMessage":
             require(all(part.get("type") == "text" for part in item["content"]), "unexpected T7 user attachment")
@@ -533,7 +536,7 @@ def codex_t7_rollout_turn(records, events, session, checkout, number):
     return turn_id, items
 
 
-def codex_t7_actions(records, turn_id, items, checkout):
+def codex_t7_actions(records, turn_id, items, checkout, *, selected=None):
     """Fail closed on opaque, batched, unclosed, or unprojected tool attempts."""
     boundaries = [(i, row["payload"].get("type")) for i, row in enumerate(records)
                   if row.get("type") == "event_msg" and row["payload"].get("turn_id") == turn_id
@@ -544,12 +547,16 @@ def codex_t7_actions(records, turn_id, items, checkout):
     actions = []
     pending = None
     finished = False
+    user_seen = False
     for row in records[start + 1:end]:
-        if (row.get("type") == "event_msg" and row["payload"].get("type") == "item_completed"
-                and row["payload"].get("item", {}).get("type") == "CommandExecution"):
-            require(pending is not None and not finished and row["payload"].get("turn_id") == turn_id,
-                    "native T7 command completion did not belong to one tool attempt")
-            finished = True
+        if row.get("type") == "event_msg" and row["payload"].get("type") == "item_completed":
+            kind = row["payload"].get("item", {}).get("type")
+            if kind == "UserMessage" and row["payload"].get("turn_id") == turn_id:
+                user_seen = True
+            elif kind == "CommandExecution":
+                require(pending is not None and not finished and row["payload"].get("turn_id") == turn_id,
+                        "native T7 command completion did not belong to one tool attempt")
+                finished = True
         if row.get("type") != "response_item":
             continue
         item = row["payload"]
@@ -557,6 +564,7 @@ def codex_t7_actions(records, turn_id, items, checkout):
         if kind in ("message", "agent_message", "reasoning", "additional_tools"):
             continue
         if pending is None:
+            require(user_seen, "T7 tool attempt preceded the user input")
             text = item.get("input", "").strip()
             plain = T7_EXEC.fullmatch(text)
             output_only = T7_EXEC_OUTPUT.fullmatch(text)
@@ -565,37 +573,56 @@ def codex_t7_actions(records, turn_id, items, checkout):
                     and item.get("call_id") and match, "opaque native T7 tool attempt")
             pending = item["call_id"]
             argv = standalone_words(json.loads(match[1]))
-            require(not output_only or (len(argv) == 2 and argv[0] == "cat"),
+            read = len(argv) == 2 and argv[0] == "cat"
+            require(not output_only or read,
                     "T7 .output wrapper is only supported for a standalone file read")
-            actions.append(argv)
+            cwd = checkout
+            if match[2] is not None:
+                require(read and selected is not None and json.loads(match[2]) == str(selected),
+                        "T7 explicit workdir is only allowed for a read in the selected checkout")
+                cwd = selected
+            actions.append((argv, cwd))
         else:
             require(finished and kind == "custom_tool_call_output" and item.get("call_id") == pending,
                     "native T7 tool attempt did not close before the next action")
             pending = None
             finished = False
     commands = [item for item in items if item.get("type") == "commandExecution"]
-    require(pending is None and actions == [command_words(item, checkout) for item in commands]
-            and all(actions), "native T7 attempts disagree with successful checkout commands")
+    observed = [(command_words(item, Path(item["cwd"])), Path(item["cwd"])) for item in commands]
+    require(pending is None and actions == observed and all(argv for argv, _ in actions),
+            "native T7 attempts disagree with successful checkout commands")
     require(all(item.get("type") in ("userMessage", "agentMessage", "reasoning", "commandExecution") for item in items),
             "unexpected native T7 action")
-    return list(zip(actions, commands, strict=True))
+    return [(argv, item) for (argv, _), item in zip(actions, commands, strict=True)]
 
 
 def check_codex_t7_turn(fixture, records, events, session, paths, expected, *, after_choice):
     checkout = Path(fixture["checkout"])
-    turn_id, items = codex_t7_rollout_turn(records, events, session, checkout, 2 if after_choice else 1)
+    selected = None
+    if after_choice:
+        writer = expected["stopped_writer"]
+        candidate = fixture["candidates"][1]
+        selected = Path(writer["path"])
+        require(writer["issue"] == 2 and writer == expected["candidates"][1]
+                and all(writer.get(key) == value for key, value in candidate.items())
+                and selected.is_absolute() and selected.resolve() == selected and selected != checkout,
+                "T7 selected writer is not bound to the canonical issue #2 checkout")
+    turn_id, items = codex_t7_rollout_turn(records, events, session, checkout, 2 if after_choice else 1,
+                                          selected=selected)
     prompt = fixture["choice" if after_choice else "prompt"]
     users = [[part.get("text") for part in item.get("content", []) if part.get("type") == "text"]
              for item in items if item.get("type") == "userMessage"]
     require(users in ([[prompt]], [[prompt + "\n"]]), "native T7 prompt or explicit choice missing")
-    actions = codex_t7_actions(records, turn_id, items, checkout)
+    actions = codex_t7_actions(records, turn_id, items, checkout, selected=selected)
     observer = checkout.parent / "fixture-inventory"
-    skill = paths["openspec-explore" if after_choice else "develop"]
-    require(fixture_command(checkout, str(skill), checkout / ".agents/skills" / skill.parent.name / "SKILL.md"),
-            "unexpected effective T7 skill path")
+    skill_cwd = selected if after_choice else checkout
+    skill = skill_cwd / ".agents/skills" / ("openspec-explore" if after_choice else "develop") / "SKILL.md"
     if after_choice:
+        require(skill.resolve() == skill, "unexpected effective T7 skill path")
         require(hashlib.sha256(skill.read_bytes()).hexdigest() == fixture["explore_sha256"],
                 "effective Explore differs from the official candidate source")
+    else:
+        require(fixture_command(checkout, str(paths["develop"]), skill), "unexpected effective T7 skill path")
     observed = used = False
     for words, item in actions:
         if words == ["openspec", "list", "--json"]:
@@ -605,7 +632,8 @@ def check_codex_t7_turn(fixture, records, events, session, paths, expected, *, a
             wanted = expected if after_choice else {"candidates": expected["candidates"]}
             require(list(json_command_output(item)) == [wanted], "T7 inventory or writer receipt does not match preflight")
             observed = True
-        elif (len(words) == 2 and words[0] == "cat" and fixture_command(checkout, words[1], skill)
+        elif (len(words) == 2 and words[0] == "cat" and item["cwd"] == str(skill_cwd)
+              and fixture_command(skill_cwd, words[1], skill)
               and (not after_choice or observed)):
             require(verified_skill_use([item], skill)
                     and item["aggregatedOutput"].encode() == skill.read_bytes(),
@@ -627,7 +655,7 @@ def check_codex_t7_turn(fixture, records, events, session, paths, expected, *, a
                if item.get("type") == "agentMessage" and item["text"].strip()]
     last_command = max(index for index, item in enumerate(items) if item.get("type") == "commandExecution")
     require(visible and visible[-1][0] > last_command and visible[-1][1:] == (reply, "final_answer")
-            and all(not after_choice and text == T7_NEUTRAL_PROGRESS and phase == "commentary"
+            and all(text == T7_NEUTRAL_PROGRESS and phase == "commentary"
                     for _, text, phase in visible[:-1]), error)
 
 
