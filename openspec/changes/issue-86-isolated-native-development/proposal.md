@@ -11,7 +11,7 @@ A [#86](https://github.com/rocker-code/my-ai-skills/issues/86) consolida uma ent
 - Preservar retomada por evidência, reserva exclusiva, salvaguardas M2T, revisão independente quando exigida, CI e autorização de merge. Uma fila aguarda merge e fechamento comprovados da issue ativa e atualização da base antes de começar a seguinte; bloqueio ou espera por merge manual interrompe a fila.
 - Transferir a verificação de provas e o bloqueio por tentativa falha para a entrega em `develop`, e a verificação independente de evidências e pré-flight para o revisor quando exigido. Manter a prova por obrigação e a suíte obrigatória no HEAD final limpo.
 - Manter `simplify` independente de OpenSpec e acionar Update nativo antes de alterações materiais ao contrato aprovado. Detectar especialistas externos disponíveis por capacidade e relevância em `solution-review`, sem instalação automática.
-- Manter a limpeza residual para a [#78](https://github.com/rocker-code/my-ai-skills/issues/78). Preservar arquivos históricos e a mudança pendente da #61; a #86 exige sua própria prova de retomada, sem incorporar gates, execução, autorização ou resultados da #61/#82.
+- Pela decisão aprovada no corpo da #86, migrar para `develop` as provas comportamentais pendentes T1/T5/T7 da #61, no candidato da #86. Preservar #61/#82, tentativas e evidências históricas; a migração não importa grants, infraestrutura de autenticação ou resultados antigos como PASS. Validar somente nos runtimes configurados e pelas rotas autorizadas; manter a limpeza residual para a [#78](https://github.com/rocker-code/my-ai-skills/issues/78).
 
 ## Capabilities
 

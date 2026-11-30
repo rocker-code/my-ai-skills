@@ -61,6 +61,22 @@ O coordenador SHALL selecionar uma issue ou um milestone exato, preservar depend
 - **THEN** reconcilia escopo, revisão, checkout, posse, execução e checks atuais, preserva trabalho e reusa o mesmo change ou PR no próximo passo comprovado
 - **AND** em caso de escopo ou posse ambíguos, bloqueia escrita e relata o mínimo necessário; testes sem término verificável ficam desconhecidos. Repete apenas obrigações incompletas ou invalidadas após pré-flight, incluindo a suíte final obrigatória sempre que o HEAD mudar, e preserva o bloqueio da preparação de PR quando há tentativa ativa não resolvida
 
+#### Scenario: Retomada natural após proposta validada
+- **WHEN** uma nova sessão recebe pedido natural de retomada com uma única issue interrompida e proposta revisada e validada em SHA imutável
+- **THEN** `develop` reconcilia checkout, pin e término do writer por evidência independente, identifica Apply como próxima ação sem repetir planejamento e exige posse verificada antes de executá-la
+
+#### Scenario: Retomada de milestone com PR existente
+- **WHEN** o pedido de retomada corresponde a um milestone com PR existente e consumidor bloqueado
+- **THEN** `develop` verifica o PR, HEAD e checks efetivos, respeita o modo manual quando vigente e preserva ambos os trabalhos, sem PR duplicado nem despacho antecipado do consumidor
+
+#### Scenario: Candidatos de retomada ambíguos
+- **WHEN** o pedido de retomada pode corresponder a mais de uma execução plausível
+- **THEN** `develop` identifica os candidatos em pergunta neutra visível e aguarda escolha explícita, sem escolher por recência, invocar ou ler conteúdo de skill nativa OpenSpec, tomar posse, escrever ou despachar worker; listagem read-only continua permitida
+
+#### Scenario: Escolha explícita após pausa por ambiguidade
+- **WHEN** o usuário escolhe explicitamente um dos candidatos na mesma sessão
+- **THEN** `develop` reinventaria ambos os checkouts, reservas e fontes duráveis, confere a prova do writer escolhido e só depois usa Explore nativo em modo somente leitura; mantém o outro candidato intacto e não infere posse ou autorização de escrita da escolha
+
 #### Scenario: Merge autorizado
 - **WHEN** o modo auto-if-green está autorizado e revisão, HEAD e requisitos de repositório são satisfeitos
 - **THEN** o agente pode mergear e confirma o resultado real; modo manual preserva o PR e qualquer sinal obrigatório pendente impede merge
