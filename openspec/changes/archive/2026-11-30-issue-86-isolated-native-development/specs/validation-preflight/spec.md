@@ -2,10 +2,10 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Integração ao fluxo e à revisão
+### Requirement: Integration with the workflow and review
 
-As sessões de planejamento e implementação/entrega em `develop` e o revisor independente, quando exigido, SHALL usar o pré-flight da política de testes compartilhada, sem etapa, comando ou checkpoint de aprovação novos. O revisor MUST verificar que rodada focal não valeu como suíte ampla, divergências de política foram reconciliadas e falhas preexistentes foram classificadas sem aprovar suíte exigida falhando. As cópias distribuídas MUST permanecer idênticas à fonte.
+The planning and implementation/delivery sessions in `develop` and the independent reviewer, when required, SHALL use the pre-flight of the shared test policy, without step, command or new approval checkpoint. The reviewer MUST verify that the focal round was not worth as a large suite, policy divergences were reconciled and pre-existing failures were classified without approving required suite failing. The distributed copies MUST remain identical to the source.
 
-#### Scenario: Distribuição sincronizada
-- **WHEN** a política fonte é alterada
-- **THEN** todas as cópias embarcadas nas skills e no pacote global vigente são idênticas à fonte após a sincronização
+#### Scenario: Synchronized distribution
+- **WHEN** the source policy is changed
+- **THEN** all copies embedded in the skills and the current global package are identical to the source after synchronization.

@@ -1,99 +1,99 @@
 ## REMOVED Requirements
 
-### Requirement: Correlação de execução
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Execution correlation
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Fechamento preserva identidade da execução
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Closure preserves execution identity
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Fonte e horário da observação
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Source and time of observation
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Sinais insuficientes não confirmam estado
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Insufficient signals do not confirm state
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Despacho assíncrono preserva causalidade
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Asynchronous dispatch preserves causality
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Execução encerrada ou desconhecida é reconciliada
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Terminated or unknown executions are reconciled
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Trabalho termina no horário terminal observado
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Work ends at the observed termination time
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Observações pertencem à incarnação da execução
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Observations belong to the execution instance
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Observação sem execução exige janela inequívoca
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Observations without an execution require an unambiguous window
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Classificação de esperas
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Wait classification
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Evidência incompleta não aprova
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Incomplete evidence does not establish approval
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Observação de runtime não é veredito de prova
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: A runtime observation does not establish a verification verdict
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Progresso separado por issue
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Progress tracked separately by issue
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Observação repetida não gera eventos redundantes
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Repeated observations do not create redundant events
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Resumo simples de progresso
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Simple progress summary
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Referências seguras de log
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Safe log references
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Reconciliação e continuidade do orquestrador
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Orchestrator reconciliation and continuity
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
 ## ADDED Requirements
 
-### Requirement: Estado confirmado por fontes existentes
-O acompanhamento SHALL usar runtime suportado, Git/GitHub/OpenSpec, posse do checkout e provas de testes existentes para distinguir execução em andamento, concluída, falha, interrompida e desconhecida. Prosa do agente, container ligado ou ausência de eventos MUST NOT confirmar sucesso. O fluxo MUST NOT criar coletor, banco ou registro de comentários substituto.
+### Requirement: State confirmed by existing sources
+Accompaniment SHALL use supported runtime, Git/GitHub/OpenSpec, possession of checkout and existing test evidence to distinguish ongoing, completed, failed, interrupted and unknown execution. Agent prose, connected container or no event MUST NOT confirm success. The flow MUST NOT create collector, bank or substitute comment log.
 
-#### Scenario: Worker sem término confirmado
-- **WHEN** uma retomada encontra worker sem callback, consulta suportada ou prova suficiente de término
-- **THEN** o resultado permanece desconhecido e a ação dependente fica bloqueada sem perder o trabalho
+#### Scenario: Worker without confirmed termination
+- **WHEN** a retake finds worker without callback, supported query or sufficient proof of termination
+- **THEN** the result remains unknown and the dependent action is blocked without losing the job.
 
-### Requirement: Correlação e continuidade sem telemetria
-A retomada SHALL correlacionar repositório, issue, checkout, worker/execução quando disponíveis e SHA efetivo nas fontes existentes. Resultado de outra execução ou HEAD antigo MUST NOT aprovar a execução atual. O fluxo SHALL preservar uma issue ativa por fila e um writer por checkout, sem exigir comando do usuário em cada etapa.
+### Requirement: Correlation and continuity without telemetry
+Resumption SHALL correlate repository, issue, checkout, worker/execution when available and effective SHA in existing sources. Result of another execution or old HEAD MUST NOT approve the current execution. The flow SHALL preserve an active issue by queue and a writer by checkout, without requiring user command at each step.
 
-#### Scenario: Resultado atrasado e checkout ocupado
-- **WHEN** chega resultado de worker anterior ou outra sessão possui o checkout
-- **THEN** a execução atual não é aprovada e a escrita fica bloqueada até reconciliação verificável
+#### Scenario: Late result and busy checkout
+- **WHEN** comes result of previous worker or other session has checkout
+- **THEN** the current execution is not approved and the writing is blocked until verifiable reconciliation
 
-### Requirement: Progresso atual sem analytics
-Consultas de progresso SHALL apresentar entrega, atividade confirmada, bloqueios e próximo passo de cada issue por evidência atual. Dado indisponível MUST permanecer indisponível. O fluxo MUST NOT calcular tempos de etapas, esperas, retrabalho, percentis ou custos, nem ler comentários legados como fonte ativa.
+### Requirement: Current progress without analytics
+Progress queries SHALL present delivery, confirmed activity, blockages and next step of each issue for current evidence. Unavailable data MUST remain unavailable. The flow MUST NOT calculate step times, waits, rework, percentiles or costs, nor read legacy comments as an active source.
 
-#### Scenario: Milestone sem registros de métricas
-- **WHEN** a pessoa consulta um milestone contendo issues com PR, CI e dependências conhecidas
-- **THEN** o resumo exibe estados atuais e próximo passo sem colunas ou seções de tempo e cobertura de métricas
+#### Scenario: Milestone without metric records
+- **WHEN** the person consults a milestone containing issues with PR, CI and known dependencies
+- **THEN** the abstract displays current and next step states without columns or time sections and metric coverage.
 
-### Requirement: Prova de teste independente da observação
-Término de processo e presença de relatório SHALL permanecer fatos de runtime, sem substituir verificação de conteúdo, identidade e resultado exigida pela política de testes. Ausência de término ou relatório necessário MUST NOT resultar em aprovação; preservar workflow-evidence e confirmação de CI no SHA efetivo.
+### Requirement: Test evidence independent of observation
+End of process and presence of report SHALL remain facts of runtime, without replacing verification of content, identity and result required by the test policy. Absence of completion or required report MUST NOT result in approval; preserve workflow-evidence and confirmation of CI in effective SHA.
 
-#### Scenario: Término sem relatório necessário
-- **WHEN** um teste termina mas seu relatório obrigatório está ausente, ou pertence a outro HEAD
-- **THEN** a prova é incompleta e a entrega não é aprovada por esse sinal
+#### Scenario: Conclusion without report required
+- **WHEN** a test ends but your mandatory report is missing, or belongs to another HEAD
+- **THEN** the proof is incomplete and the delivery is not approved by this signal.

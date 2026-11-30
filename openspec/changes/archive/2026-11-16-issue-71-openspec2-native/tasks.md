@@ -1,22 +1,22 @@
 # Tasks
 
-## 1. Inventário seguro do perfil e migração
+## 1. Secure profile inventory and migration
 
-- [x] 1.1 Em sessão Apply fresca, verificar reserva e SHA; inventariar paths gerados rastreados, symlinks, metadados de origem, resíduos locais/globais e ferramentas configuradas; comparar geração oficial 2.0 em HOME/repo descartáveis e `update --dry-run --json`; verificar relatório de diferenças e aprovação específica antes de qualquer limpeza.
-- [x] 1.2 Migrar somente paths comprovadamente gerados e autorizados; preservar customizações, união de ferramentas e versão anterior em conflito/falha; verificar `git diff --name-status`, links, config/specs/changes antes/depois e dry-run final sem diferenças inesperadas.
+- [x] 1.1 In Fresh Apply session, check reserve and SHA; inventory path generated tracked, symlinks, source metadata, local/global waste and configured tools; compare official generation 2.0 in HOME/disposable repo and `update --dry-run --json`; check difference report and specific approval before any cleaning.
+- [x] 1.2 Migrate only provenly generated and authorized path; preserve customizations, tool union and previous version in conflict/failure; check `git diff --name-status`, links, config/specs/changes before/after and dry-run end without unexpected differences.
 
-## 2. Distribuição e orientação de primeiro uso
+## 2. Distribution and orientation of first use
 
-- [x] 2.1 Adaptar `scripts/install-global`/bloco global `AGENTS.md` para skills 2.0 e gates de autorização, sem `init/update` local na instalação; estender `tests/test_global_install.py` para HOME isolado, idempotência, colisão/rollback e preservação; verificar testes focados do instalador.
-- [x] 2.2 Atualizar `protocol/AI_WORKFLOW.md`, `skills/openspec-workflow/SKILL.md` e consumidores de `/opsx-*` em skills de planejamento/Apply/closeout para interface oficial 2.0 sem remover gates; atualizar `README.md` e `README.en.md` em paridade; verificar busca de referências obsoletas e testes/documentação afetados.
-- [x] 2.3 Adaptar fixtures de primeiro uso novo/existente e perfil multi-tool, incluindo arquivos customizados e resíduos, em `tests/test_global_install.py`; verificar provas focadas de preservação e bloqueio sem forçar/bootstrap implícito.
+- [x] 2.1 Adapt `scripts/install-global`/global block `AGENTS.md` to skills 2.0 and authorization gates without `init/update` site in the installation; extend `tests/test_global_install.py` to isolated HOME, idempotence, collision/rollback and preservation; check focused installer tests.
+- [x] 2.2 Update `protocol/AI_WORKFLOW.md`, `skills/openspec-workflow/SKILL.md` and consumers of `/opsx-*` in planning/Apply/closeout skills to official interface 2.0 without removing gates; update `README.md` and `README.en.md` in parity; verify search for obsolete references and affected testing/documentation.
+- [x] 2.3 Adapt first use fixtures new/existing and profile multi-tool, including custom files and waste, in `tests/test_global_install.py`; check focused preservation and blocking evidence without implicit force/bootstrap.
 
-## 3. Prova de sessão nova e integração final
+## 3. New session proof and final integration
 
-- [x] 3.1 Adaptar `tests/smoke_global_opencode.py` para perfis 2.0 e invocação observável de quatro skills nativas em sessão OpenCode nova para dois projetos e worktree com espaços; verificar smoke em HOME descartável e resultado persistido, inclusive ausência/falha de skill sem falso sucesso.
-- [x] 3.2 Executar sample focado do instalador/smoke antes da suíte local exigida `python3 -m unittest discover -s tests`; verificar resultados no SHA candidato sem tratar falha de baseline como aprovação, e executar `openspec validate issue-71-openspec2-native --strict --json` no SHA efetivo.
+- [x] 3.1 Adapt `tests/smoke_global_opencode.py` to profiles 2.0 and observable invocation of four native skills in OpenCode session new for two projects and worktree with spaces; check smoke in HOME disposable and persisted result, including absence/failure of skill without false success.
+- [x] 3.2 Run focused installer/smoke sample before the required local suite `python3 -m unittest discover -s tests`; check results on the SHA candidate without treating baseline failure as approval, and run `openspec validate issue-71-openspec2-native --strict --json` on the effective SHA.
 
 ## Workflow follow-up
 
-- Depois de Apply/testes e revisão, arquivar/sincronizar o delta pela interface oficial na mesma branch, inspecionar spec viva e artefatos arquivados no PR; repetir gates exigidos no commit final.
-- Após entrega de #71, revalidar as propostas #61/#69, suas provas e SHA exato antes de retomar Apply; tratar `E_RETRY_LIMIT` histórico de #69 e M2T #46 separadamente.
+- After Apply/tests and review, archive/sync the delta by the official interface in the same branch, inspect live spec and artifacts archived in PR; repeat gates required in the final commit.
+- After delivery of #71, revalidate the bids #61/#69, your proofs and SHA exact before resuming Apply; treat `E_RETRY_LIMIT` history of #69 and M2T #46 separately.

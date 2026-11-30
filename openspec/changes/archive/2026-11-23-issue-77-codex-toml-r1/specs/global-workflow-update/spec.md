@@ -2,32 +2,32 @@
 
 ## ADDED Requirements
 
-### Requirement: Inspeção semântica da configuração de skills Codex
-A inspeção SHALL interpretar o documento TOML completo antes de diagnosticar regras de skills canônicas. Grafias válidas equivalentes SHALL produzir o mesmo resultado. MUST NOT usar regex ou texto em comentários/strings como substituto da estrutura TOML nem alterar a configuração para contornar uma desabilitação.
+### Requirement: Semantic inspection of Codex skill configuration
+The inspection SHALL interpret the complete TOML document before diagnosing canonical skill rules. Equivalent valid graphics SHALL produce the same result. You MUST NOT use regex or text in comments/strings as a substitute for the TOML structure or change the configuration to bypass a disabling.
 
-#### Scenario: Quatro grafias da mesma regra
-- **WHEN** uma regra canônica `enabled = false` usa array de tabelas literal, indentado, chave pontuada com espaços ou array inline de tabelas
-- **THEN** todas são reconhecidas como regras e bloqueiam publicação com diagnóstico acionável e preservação dos bytes/modo de config
+#### Scenario: Four spellings of the same rule
+- **WHEN** a canonical rule `enabled = false` uses literal table array, indented, key scored with spaces or inline table array
+- **THEN** all are recognized as rules and block publication with actionable diagnosis and preservation of bytes/config
 
-#### Scenario: Seletores e conteúdo não relacionado
-- **WHEN** uma configuração contém seletor por nome ou path, aspas/chaves quoted e escapes TOML válidos
-- **THEN** a inspeção usa os valores decodificados e aplica o mesmo critério de seleção, sem depender da grafia das chaves ou strings
+#### Scenario: Selectors and unrelated content
+- **WHEN** a configuration contains valid selector by name or path, quotes/keys quoted and exhausts TOML
+- **THEN** the inspection uses decoded values and applies the same selection criterion, without depending on the spelling of the keys or strings
 
-#### Scenario: Controle sem desabilitação canônica
-- **WHEN** config está ausente ou válido e não contém regra que desabilita skill canônica, inclusive comentário/string com texto semelhante ou skill não relacionada desabilitada
-- **THEN** a inspeção não cria falso conflito por reconhecimento textual e os demais guardas da instalação continuam aplicáveis
+#### Scenario: Control without canonical disabling
+- **WHEN** config is missing or valid and does not contain rule that disables canonical skill, including comment/string with similar text or unrelated skill disabled
+- **THEN** the inspection does not create false conflict by textual recognition and the other guards of the installation remain applicable
 
-### Requirement: Erro de configuração bloqueia sem perda ou vazamento
-TOML malformado, UTF-8 inválido, erro de leitura ou estrutura/tipos inválidos em `skills.config` SHALL bloquear a ação afetada antes de publicar. O diagnóstico SHALL identificar caminho e causa delimitada sem conteúdo/segredos. MUST preservar configuração, credenciais e instalação anterior, sem reparo automático ou sucesso por ignorar falha.
+### Requirement: Configuration errors block without loss or disclosure
+TOML malformed, UTF-8 invalid, read error or invalid structure/types in `skills.config` SHALL block the affected action before publishing. The diagnosis SHALL identify path and cause delimited without content/secrets. It MUST preserve configuration, credentials and previous installation, without automatic repair or success by ignoring failure.
 
-#### Scenario: Documento ou regra inválida
-- **WHEN** há chave duplicada, sintaxe incompleta, UTF-8 inválido, estrutura relevante incompatível ou `enabled` com tipo não booleano
-- **THEN** a tentativa falha explicitamente e não considera a inspeção aprovada
+#### Scenario: Invalid document or rule
+- **WHEN** there is duplicate key, incomplete syntax, invalid UTF-8, relevant structure incompatible or `enabled` with non-boolean type
+- **THEN** the attempt explicitly fails and does not consider the inspection approved
 
-#### Scenario: Falha em instalação com ambos agentes
-- **WHEN** a inspeção Codex falha durante instalação ou atualização com ambos selecionados
-- **THEN** active, seleção/ownership, links, orientações e launcher anteriores permanecem íntegros nos mesmos termos da transação multiagente
+#### Scenario: Installation failed with both agents
+- **WHEN** Codex inspection fails during installation or upgrade with both selected
+- **THEN** active, selection/ownership, previous links, guidelines and launcher remain intact in the same terms as the multiagent transaction
 
-#### Scenario: Dados sensíveis no documento
-- **WHEN** o documento inválido inclui segredos, hooks ou comandos
-- **THEN** nenhuma dessas informações é executada ou reproduzida no diagnóstico e os bytes/modo do arquivo permanecem iguais
+#### Scenario: Sensitive data in the document
+- **WHEN** invalid document includes secrets, hooks or commands
+- **THEN** none of this information is executed or reproduced in the diagnosis and the bytes/file mode remain equal

@@ -1,15 +1,15 @@
 ## 1. Autoria
 
-- [x] 1.1 Unificar as entradas e o protocolo, preservando os requisitos condicionais.
-- [x] 1.2 Remover as entradas antigas e atualizar as referências geradas, os dois READMEs e o changelog.
+- [x] 1.1 Unify inputs and protocol, preserving conditional requirements.
+- [x] 1.2 Remove the old entries and update the generated references, the two READMEs and the changelog.
 
-## 2. Validação
+## 2. Validation
 
-- [x] 2.1 Conferir distribuição, atualização de instalações existentes e consistência das referências.
-- [x] 2.2 Revisar os cenários de autoria, registrar a cobertura efetiva e validar a mudança OpenSpec.
+- [x] 2.1 Check distribution, upgrade of existing facilities and consistency of references.
+- [x] 2.2 Review authorship scenarios, record effective coverage and validate OpenSpec change.
 
-## Evidências
+## Evidence
 
-- Conferência estática do padrão para criação simples, ajuste pontual e integração com interface e i18n. Os dois pontos de entrada consomem a mesma versão do protocolo.
-- Testes de referências sincronizadas e de atualização com remoção das duas entradas antigas nas instalações de OpenCode e Codex.
-- A execução de autoria com agentes nativos e a criação/edição de issues em um repositório de teste não foram comprovadas.
+- Static pattern conference for simple creation, point adjustment and interface integration and i18n. The two entry points consume the same version of the protocol.
+- Synchronized and update reference tests with removal of the two old entries in the OpenCode and Codex facilities.
+- The execution of authorship with native agents and the creation/editing of issues in a test repository have not been proven.

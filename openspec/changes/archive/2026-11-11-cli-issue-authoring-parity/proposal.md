@@ -2,20 +2,20 @@
 
 ## Why
 
-A criação Web segue o protocolo detalhado, mas a entrada de criação proíbe CLI e refine-issue não exige esse padrão. As issues Magento #451 (CLI) e #445 (Web) exemplificam a diferença de estrutura e evidências.
+Web creation follows the detailed protocol, but the creation entry prohibits CLI and refine-issue does not require this pattern. Magento #451 (CLI) and #445 (Web) issues exemplify the difference in structure and evidence.
 
 ## What Changes
 
-- Criar entrada create-issue para pedidos naturais no CLI.
-- Encaminhar refinamento no CLI ao mesmo padrão de autoria já usado pelo Web.
-- Distribuir as referências existentes com as duas skills e verificar sincronização.
-- Preservar integralmente skills/protocolos Web e o ciclo de implementação OpenSpec.
+- Create entry create-issue for natural orders in CLI.
+- Forward refinement in CLI to the same pattern of authorship already used by the Web.
+- Distribute existing references with both skills and check synchronization.
+- Preserve fully web skills/protocols and the OpenSpec implementation cycle.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `cli-issue-authoring`: criação e refinamento de issues pelo CLI com o padrão de qualidade Web.
+- `cli-issue-authoring`: creation and refinement of issues by CLI with the Web quality standard.
 
 ### Modified Capabilities
 
@@ -23,4 +23,4 @@ Nenhuma.
 
 ## Impact
 
-Skills create-issue/refine-issue, gerador de referências e teste de distribuição. Instalador global já descobre todas as skills dinamicamente, portanto dispensa mudança e republicação do instalador fixado. Não modifica issues existentes nem a instalação local do usuário.
+Skills create-issue/refine-issue, reference generator and distribution test. Global installer already discovers all skills dynamically, so it does not require change and republish of the fixed installer. It does not modify existing issues or the local installation of the user.

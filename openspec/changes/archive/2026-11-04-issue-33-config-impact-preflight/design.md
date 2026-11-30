@@ -2,90 +2,90 @@
 
 ## Context
 
-Ver `proposal.md` (Why). Estado em `main` @ `5825a9c`:
+See `proposal.md` (Why). Status at `main`@ `5825a9c`:
 
-- `protocol/TEST_STRATEGY.md` é a fonte da política de testes; `scripts/sync-plugin` a copia byte a byte para `skills/{implement-issue,openspec-workflow,apply-issue,prepare-pr,pr-audit,post-pr-audit,address-pr-review,milestone-orchestrator}/references/` e para `plugins/my-ai-skills/`. Hoje todas as cópias são idênticas à fonte.
-- `skills/apply-issue/SKILL.md` L18–20 já lista checks Magento baratos (PHPUnit config, checkout montado, arquivos restaurados pelo Composer, isolamento) — não cobre lock/toolchain nem reconciliação de política; o entry gate (L12) verifica a revisão da proposta, não as referências de política.
-- O instalador de skills não copia `scripts/` (README, seção de instalação passo 4); helpers são opcionais e copiados para `.ai-workflow/scripts/` pelo consumidor.
-- `tests/` só tem `test_workflow_metrics.py` (padrão: `unittest`, `sys.path` para `scripts/`, CLI testado via `subprocess`). Não há CI no repositório; o gate é `python3 -m unittest discover -s tests`.
+- `protocol/TEST_STRATEGY.md` is the source of the test policy; `scripts/sync-plugin` copies byte a byte to `skills/{implement-issue,openspec-workflow,apply-issue,prepare-pr,pr-audit,post-pr-audit,address-pr-review,milestone-orchestrator}/references/` and to `plugins/my-ai-skills/`. Today all copies are identical to the source.
+- `skills/apply-issue/SKILL.md` L18–20 already lists cheap Magento checks (PHPUnit config, mounted checkout, files restored by Composer, isolation) — does not cover lock/toolchain or policy reconciliation; the entry gate (L12) verifies the revision of the proposal, not the policy references.
+- The skill installer does not copy `scripts/` (README, step 4 installation section); helpers are optional and copied to `.ai-workflow/scripts/` by the consumer.
+- `tests/` only has `test_workflow_metrics.py` (default: `unittest`, `sys.path` for `scripts/`, CLI tested via `subprocess`). There is no CI in the repository; the gate is `python3 -m unittest discover -s tests`.
 
 ## Goals / Non-Goals
 
-**Goals:** tornar o pré-flight operacional (procedimento + pontos de integração + helper determinístico + fixtures de regressão) preservando a política existente e sem nova etapa.
+**Goals:** make pre-flight operational (procedure + integration points + deterministic helper + regression fixtures) preserving the existing policy and without new stage.
 
-**Non-Goals:** fixtures Magento do consumidor; detecção automática de consumidores de configuração (é análise do agente no código); suporte a yarn/pnpm/pip/bundler no helper; log de tentativas (#34); registro de evidência (#31); reserva de checkout (#35); estado de execução (#32).
+**Non-Goals:** fixtures Consumer Magento; automatic detection of consumer configuration (is agent analysis in code); support for yarn/pnpm/pip/bundler in helper; trial log (#34); evidence record (#31); checkout reserve (#35); execution status (#32).
 
 ## Decisions
 
-### D1 — Uma seção nova no TEST_STRATEGY, sem reescrever parágrafos existentes
+### D1 — A new section in TEST_STRATEGY, without rewriting existing paragraphs
 
-Inserir `## Pre-flight for cross-cutting changes and expensive runs` entre `## Plan sufficient coverage` e `## Choose the proving layer`. Conteúdo (em inglês, como o restante do protocolo): gatilho proporcional; inventário de configuração/consumidores; amostra representativa na matriz existente; checklist técnico; reconciliação de política; falha da base; "focal ≠ ampla". A frase existente "Check environment readiness…" em *Implement and diagnose* permanece intacta.
-*Alternativa rejeitada:* editar *Implement and diagnose* — é o trecho que #34 altera; conflito garantido.
+Insert `## Pre-flight for cross-cutting changes and expensive runs` between `## Plan sufficient coverage` and `## Choose the proving layer`. Content (such as the rest of the protocol): proportional trigger; configuration/consumers inventory; representative sample in the existing matrix; technical checklist; policy reconciliation; base failure; "focal
+*Rejected alternative:* edit *Implement and diagnosis* – is the passage that #34 changes; guaranteed conflict.
 
-### D2 — Precedência na reconciliação de política
+### D2 — Precedence in policy reconciliation
 
-Gates exigidos pela política vigente do repositório sempre se aplicam (mesmo que o plano os omita/proíba). Obrigações explícitas validadas no OpenSpec que a política atual deixou de exigir permanecem até revisão OpenSpec (TEST_STRATEGY já manda "preserve explicit validated obligations"). Ou seja: a reconciliação nunca reduz prova silenciosamente. Divergência que muda comportamento/aceite → gate de revisão OpenSpec existente. Registro no handoff ou `[IMPLEMENTATION NOTE]` na issue.
-*Rationale:* deriva diretamente de AI_WORKFLOW ("latest explicit approved decision") + TEST_STRATEGY; não requer decisão do owner.
+Gates required by the current repository policy always apply (even if the plan omits them/proiba). Explicit obligations validated in OpenSpec that the current policy no longer requires remain until OpenSpec revision (TEST_STRATEGY already commands "preserve explicit validated obligations"). In other words: reconciliation never reduces proof silently. Divergence that changes behavior/accept → existing OpenSpec review gate. Register on handoff or `[IMPLEMENTATION NOTE]` on issue.
+*Rationale:* derives directly from AI_WORKFLOW ("latest explicit approved decision") + TEST_STRATEGY; does not require owner's decision.
 
-### D3 — Helper `scripts/preflight-check` (Python stdlib) com `lock` e `policy`
+### D3 — Helper `scripts/preflight-check` (Python standard library) with `lock` and `policy`
 
-- `lock`: Composer (`composer.lock` `packages`+`packages-dev` vs `vendor/composer/installed.json`, formatos v1 lista e v2 `{"packages": [...]}`) e npm (`package-lock.json` `packages` lockfileVersion ≥ 2 vs `node_modules/.package-lock.json`). Compara `version` normalizada (strip de `v` inicial). Achados: `version-mismatch`, `missing`, `not-installed`. Sem lockfile suportado → `unsupported`, exit 2.
-- `policy --since <rev>`: `git rev-parse --verify <rev>^{commit}` (falha → exit 2); `git diff --name-status <rev> -- <paths>` (inclui working tree) + `git ls-files --others --exclude-standard -- <paths>`.
+- `lock`: Composer (`composer.lock` `packages`+`packages-dev` vs `vendor/composer/installed.json`, formats v1 list and v2 `{"packages": [...]}`) and npm (`package-lock.json` `packages` lockfileVersion ≥ 2 vs `node_modules/.package-lock.json`). Compare `version` normalized (strip of `v` initial). Findings: `version-mismatch`, `missing`, `not-installed`. No lockfile supported → `unsupported`, exit 2.
+- `policy --since <rev>`: `git rev-parse --verify <rev>^{commit}` (failure → exit 2); `git diff --name-status <rev> -- <paths>` (includes working tree) + `git ls-files --others --exclude-standard -- <paths>`.
 - Exit 0/1/2; `--format text|json`; `--root`.
-*Rationale:* T3 pede explicitamente "Helper/fixture"; T2 é simulação de handoff que precisa de verificação determinística. Composer cobre a evidência (PHPMD) e npm cobre o consumidor Expo (`expo-mobile-review`). Python segue `workflow_metrics.py`; bash+jq seria menos testável.
-*Alternativas rejeitadas:* helper Magento-específico (fixtures pertencem ao consumidor); chamar `composer`/`npm` (exige toolchain e pode ter efeitos/rede); só documentação (não atende "verificações reutilizáveis com fixtures de regressão").
+*Rationale:* T3 explicitly asks for "Helper/fixture"; T2 is handoff simulation that needs deterministic verification. Composer covers the evidence (PHPMD) and npm covers the consumer Expo (`expo-mobile-review`). Python follows `workflow_metrics.py`; bash+jq would be less testable.
+*Rejected alternatives:*helper Magento-specific (fixtures belong to the consumer);call `composer`/`npm` (demand toolchain and may have effects/network);only documentation (does not meet "reusable checks with fixtures of regression").
 
-### D4 — Fixtures de regressão e testes neste repositório
+### D4 — Regression and testing Fixtures in this repository
 
-- `tests/fixtures/preflight/lock/{composer-match,composer-phpmd-mismatch,composer-not-installed,npm-match,npm-mismatch,none}/` — lockfile + manifesto instalado mínimos (o caso PHPMD 2.15 × 3.x-dev reproduz Rancho #428).
-- `tests/test_preflight_check.py` — CLI via `subprocess` sobre as fixtures (T3) e sobre repositório git temporário criado em `tempfile` (T2: política alterada/inalterada/commit desconhecido/arquivo não rastreado).
-- `tests/fixtures/preflight/planning/{t1-regional-defaults,t4-docs-only}.json` — cenários de planejamento com os elementos que o procedimento precisa nomear; `tests/test_preflight_procedure.py` verifica que a seção de pré-flight da fonte contém cada elemento exigido (T1, T4, critérios 2–6), que as skills integradas referenciam a seção, e que todas as cópias embarcadas/plugin são idênticas à fonte.
-*Rationale:* único meio determinístico de proteger um procedimento textual contra regressão; o teste checa âncoras estáveis (termos-chave), não frases inteiras, para não engessar redação.
+- `tests/fixtures/preflight/lock/{composer-match,composer-phpmd-mismatch,composer-not-installed,npm-match,npm-mismatch,none}/` — minimum installed lockfile + manifest (case PHPMD 2.15 × 3.x-dev reproduces Rancho #428).
+- `tests/test_preflight_check.py` — CLI via `subprocess` on fixtures (T3) and on temporary git repository created on `tempfile` (T2: policy changed/unchanged/commit unknown/file untraced).
+- `tests/fixtures/preflight/planning/{t1-regional-defaults,t4-docs-only}.json` — planning scenarios with the elements that the procedure needs to name; `tests/test_preflight_procedure.py` notes that the pre-flight section of the source contains each required element (T1, T4, criteria 2–6), which integrated skills refer to the section, and that all embedded/plugin copies are identical to the source.
+*Rationale:* the only deterministic means to protect a textual procedure from regression; the test checks stable anchors (termos-chave), not whole sentences, to avoid writing.
 
-### D5 — Pontos de integração mínimos nas skills
+### D5 — Minimum skill integration points
 
-Uma frase ou bullet por skill, apontando para a seção do TEST_STRATEGY (ou, em `issue-explore`/`magento-review`, que não embarcam TEST_STRATEGY, descrevendo o item em uma linha):
-- `issue-explore`: novo bullet em *Identify* — configuração compartilhada alterada e consumidores reais.
-- `implement-issue`: acrescentar ao passo 4 o registro de amostra focal, premissas de fixture e referências de política (paths + commit) no handoff.
-- `apply-issue`: nova seção curta `## Pre-flight and policy reconciliation` entre *Entry gate* e *Integration test feedback loop*, citando o helper opcional.
-- `pr-audit`: uma frase no fim do 1º parágrafo de *Proportionate test coverage*.
-- `magento-review`: bullet em *Inspect as relevant* — defaults de país/locale/moeda/timezone e consumidores (fixtures, importadores, Admin, pagamentos, e-mails).
-Sem mudança em `AI_WORKFLOW.md`, `prepare-pr`, `post-pr-audit` ou templates (evita sobreposição com #31/#32).
+A phrase or bullet per skill, pointing to the TEST_STRATEGY section (or, in `issue-explore`/`magento-review`, which do not embark TEST_STRATEGY, describing the item in a line):
+- `issue-explore`: new bullet in *Identify* — Shared configuration changed and real consumers.
+- `implement-issue`: add to step 4 the focal sample record, fixture assumptions and policy references (paths + commit) in handoff.
+- `apply-issue`: new short section `## Pre-flight and policy reconciliation` between *Entry gate* and *Integration test feedback loop*, citing the optional helper.
+- `pr-audit`: one sentence at the end of the 1st paragraph of *Proportionate test coverage*.
+- `magento-review`: bullet in *Inspect as relevant* — country defaults/locale/currency/timezone and consumers (fixtures, importers, Admin, payments, e-mails).
+No change in `AI_WORKFLOW.md`, `prepare-pr`, `post-pr-audit` or templates (avoids overlap with #31/#32).
 
-### D6 — Distribuição
+### D6 — Distribution
 
-`scripts/sync-plugin`: incluir `preflight-check` no laço de helpers instalados (0755). README pt-BR/en: helper na lista de *Scripts auxiliares* e no `cp`/`chmod` do passo 5, em paridade. Regenerar `plugins/my-ai-skills/` só via `scripts/sync-plugin`.
+`scripts/sync-plugin`: include `preflight-check` in the installed helpers loop (0755). README pt-BR/en: helper in the list of *Auxiliary Scripts* and `cp`/`chmod` in step 5, parity. Regenerate `plugins/my-ai-skills/` only via `scripts/sync-plugin`.
 
-## Matriz requisito → código → teste (risk-based)
+## Requirement matrix → code → test (risk-based)
 
-| Cenário / critério | Risco concreto | Implementação | Camada | Prova (existente/nova) |
+| Scenario / criterion | Concrete risk | Implementation | Camada | Proof (existing/new) |
 |---|---|---|---|---|
-| T1 / AC1 defaults pt_BR/BR/BRL | Prova focal passa e suíte ampla quebra (Rancho #433: 119 falhas) | TEST_STRATEGY pré-flight (inventário + amostra); issue-explore; magento-review | Fixture de planejamento | Nova: `test_preflight_procedure` × `planning/t1-regional-defaults.json` |
-| AC2 caminho/fixture inválido | Rodada cara desperdiçada | Checklist técnico (TEST_STRATEGY, apply-issue) | Fixture de planejamento | Nova: `test_preflight_procedure` (âncoras discovery/paths/fixtures/rollback) |
-| T3 / AC2 vendor ≠ lock | Prova enganosa (Rancho #428 PHPMD) | `preflight-check lock` | Helper/fixture | Nova: `test_preflight_check` (mismatch=1, match=0, not-installed=1, none=2, npm) |
-| T2 / AC3 política mudou | Instrução antiga aplicada contra a atual (Rancho #432) | Reconciliação (TEST_STRATEGY, apply-issue, pr-audit); `preflight-check policy` | Simulação handoff (git temp) | Nova: `test_preflight_check` (alterado=1, inalterado=0, desconhecido=2, untracked=1) + âncoras de precedência |
-| T4 / AC4 alteração documental | Matriz extensa sem necessidade | Regra de proporcionalidade | Fixture de planejamento | Nova: `test_preflight_procedure` × `planning/t4-docs-only.json` |
-| AC5 obrigações mapeadas e reuso | Testes duplicados | Matriz existente estendida (sem novo artefato) | Fixture de planejamento | Nova: âncora "existing" / reuso na seção |
-| AC6 falha preexistente | Aprovação com suíte exigida falhando | Seção falha da base; pr-audit | Fixture de planejamento | Nova: âncoras base/comparable/not passed |
-| Distribuição sincronizada | Cópias divergentes da fonte | `scripts/sync-plugin` | Contrato | Nova: paridade byte a byte em `test_preflight_procedure` |
-| Regressão do existente | Quebra de métricas | — | Unit | Existente: `test_workflow_metrics` (suite completa) |
+| T1 / AC1 defaults pt_BR/BR/BRL | Focal tasting passes and large suite breaks (Rancho #433: 119 failures) | TEST_STRATEGY pre-flight (inventory + sample); issue-explore; magento-review | Planning Fixture | Nova: `test_preflight_procedure` × `planning/t1-regional-defaults.json` |
+| AC2 invalid path/fixture | Expensive spin | Technical checklist (TEST_STRATEGY, apply-issue) | Planning Fixture | New: `test_preflight_procedure` (discovery anchors/paths/fixtures/rollback) |
+| T3 / AC2 vendor ≠ lock | Deceptive evidence (Ranch #428 PHPMD) | `preflight-check lock` | Helper/fixture | Nova: `test_preflight_check` (mismatch=1, match=0, not-installed=1, none=2, npm) |
+| T2 / AC3 policy changed | Old instruction applied against the current (Ranch #432) | Reconciliation (TEST_STRATEGY, apply-issue, pr-audit); `preflight-check policy` | Handoff simulation (git temp) | New: `test_preflight_check` (changed=1, unchanged=0, unknown=2, untracked=1) + anchors of precedence |
+| T4 / AC4 documentary amendment | Extensive Matrix Without Need | Proportionality rule | Planning Fixture | Nova: `test_preflight_procedure` × `planning/t4-docs-only.json` |
+| AC5 bonds mapped and reused | Duplicate tests | Existing extended matrix (without new artifact) | Planning Fixture | New: anchor "existing" / reuse in section |
+| AC6 Preexisting failure | Approval with required suite failing | Base failure section; pr-audit | Planning Fixture | New: anchors base/comparable/not passed |
+| Synchronized distribution | Diverging copies of the source | `scripts/sync-plugin` | Contrato | New: byte a byte parity in `test_preflight_procedure` |
+| Return of the existing | Metric break | — | Unit | Existing: `test_workflow_metrics` (full suite) |
 
-Proporcionalidade: mudança de processo + helper pequeno; sem Magento, sem rede, sem persistência. Nenhum teste hospedado. Gate final: suíte completa `unittest` + `openspec validate --strict` + paridade de sync (`git diff --exit-code` após `scripts/sync-plugin`).
+Proportionality: process change + small helper; no Magento, no network, no persistence. No hosted test. Final Gate: complete suite `unittest` + `openspec validate --strict` + sync parity (`git diff --exit-code` after `scripts/sync-plugin`).
 
-## Arquivos esperados
+## Expected files
 
-Novos: `scripts/preflight-check`; `tests/test_preflight_check.py`; `tests/test_preflight_procedure.py`; `tests/fixtures/preflight/lock/**`; `tests/fixtures/preflight/planning/{t1-regional-defaults,t4-docs-only}.json`; `plugins/my-ai-skills/scripts/preflight-check` (gerado).
-Alterados: `protocol/TEST_STRATEGY.md`; `skills/{implement-issue,openspec-workflow,apply-issue,prepare-pr,pr-audit,post-pr-audit,address-pr-review,milestone-orchestrator}/references/TEST_STRATEGY.md` (gerados); `skills/{issue-explore,implement-issue,apply-issue,pr-audit,magento-review}/SKILL.md`; `scripts/sync-plugin`; `plugins/my-ai-skills/{protocol/TEST_STRATEGY.md,skills/**}` (gerados); `README.md`; `README.en.md`. Archive: `openspec/changes/archive/*-issue-33-config-impact-preflight/**` e `openspec/specs/{validation-preflight,preflight-check-cli}/spec.md`.
-Qualquer outro arquivo é fora de escopo.
+New: `scripts/preflight-check`; `tests/test_preflight_check.py`; `tests/test_preflight_procedure.py`; `tests/fixtures/preflight/lock/**`; `tests/fixtures/preflight/planning/{t1-regional-defaults,t4-docs-only}.json`; `plugins/my-ai-skills/scripts/preflight-check` (generated).
+Changed: `protocol/TEST_STRATEGY.md`; `skills/{implement-issue,openspec-workflow,apply-issue,prepare-pr,pr-audit,post-pr-audit,address-pr-review,milestone-orchestrator}/references/TEST_STRATEGY.md` (generated); `skills/{issue-explore,implement-issue,apply-issue,pr-audit,magento-review}/SKILL.md`; `scripts/sync-plugin`; `plugins/my-ai-skills/{protocol/TEST_STRATEGY.md,skills/**}` (generated); `README.md`; `README.en.md`. Archive: `openspec/changes/archive/*-issue-33-config-impact-preflight/**` and `openspec/specs/{validation-preflight,preflight-check-cli}/spec.md`.
+Any other file is out of scope.
 
 ## Risks / Trade-offs
 
-- [Conflito com #34/#31 em TEST_STRATEGY/apply-issue/pr-audit] → seções/frases novas em pontos distintos (D1, D5); implementação serializada; rebase sobre irmãs já mergeadas e regenerar cópias com `scripts/sync-plugin` em vez de resolver conflitos nas cópias.
-- [Teste de âncoras textual frágil] → âncoras são termos-chave, documentadas no fixture; mudança de redação atualiza fixture conscientemente.
-- [Helper cobre só Composer/npm] → `unsupported` (exit 2) remete ao procedimento manual; nunca é aprovação.
-- [Versões Composer com alias/normalização] → compara `version` literal após strip de `v`; divergência de formato aparece como achado para análise humana (falso positivo preferível a falso negativo).
-- [Política fora do repo (skills instaladas globalmente)] → procedimento exige registrar a versão/commit das skills usadas; helper cobre apenas caminhos no checkout.
+- [Conflict with #34/#31 in TEST_STRATEGY/apply-issue/pr-audit] → new sections/phrases at different points (D1, D5); serialized implementation; rebase on already merged sisters and regenerate copies with `scripts/sync-plugin` instead of resolving conflicts in copies.
+- [Film textual anchor test] → anchors are termos-chave, documented in fixture; writing changes fixture consciously.
+- [Helper only covers Composer/npm] → `unsupported` (exit 2) refers to the manual procedure; it is never approved.
+- [Composer versions with aliases/normalization] → compares `version` literal after strip of `v`; format divergence appears as a finding for human analysis (false positive preferable to false negative).
+- [Policy outside the repo (overall installed skills)] → Procedure requires recording the version/commit of the used skills; helper only covers paths at checkout.
 
 ## Migration Plan
 
-Aditivo; sem migração. Rollback = revert do PR.
+Additive; no migration. Rollback = PR revert.

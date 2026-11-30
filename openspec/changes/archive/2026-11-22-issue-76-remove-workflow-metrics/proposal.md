@@ -2,13 +2,13 @@
 
 ## Why
 
-A infraestrutura legada mede o próprio workflow e grava comentários operacionais, contrariando a simplificação aprovada na #75. Sua remoção deve preservar fatos verificáveis de execução, provas de testes e posse do checkout sem criar outro coletor.
+The legacy infrastructure measures the workflow itself and records operational comments, contrary to the simplification approved in the #75. Its removal must preserve verifiable facts of execution, testing tests and possession of the checkout without creating another collector.
 
 ## What Changes
 
-- **BREAKING:** remover workflow-event, workflow-report e seus módulos, testes exclusivos e entradas de distribuição; comentários antigos ficam históricos.
-- Atualizar instalação, smoke tests e documentação sem enfraquecer integridade, atualização ou personalizações.
-- Retirar contratos ativos de métricas/eventos; manter estado confiável por runtime nativo, Git/GitHub/OpenSpec, workflow-evidence e worktree-reservation já existentes.
+- **BREAKING:** remove workflow-event, workflow-report and its modules, unique tests and distribution inputs; old comments become historical.
+- Update installation, smoking tests and documentation without weakening integrity, upgrade or customizations.
+- Withdraw active contracts from metrics/events; maintain reliable status by native runtime, Git/GitHub/OpenSpec, workflow-evidence and worktree-reservation already existing.
 
 ## Capabilities
 
@@ -18,10 +18,10 @@ Nenhuma.
 
 ### Modified Capabilities
 
-- `workflow-metrics`: aposentar todos os requisitos da capacidade removida.
-- `workflow-execution-state`: substituir contratos do coletor por requisitos mínimos de correlação e reconciliação a partir das fontes nativas existentes, sem armazenamento novo.
-- `checkout-write-reservation`: referenciar o padrão SAFE_ID próprio em vez do comando removido, preservando sua semântica.
+- `workflow-metrics`: Retire all removed capacity requirements.
+- `workflow-execution-state`: replace collector contracts with minimum correlation and reconciliation requirements from existing native sources without new storage.
+- `checkout-write-reservation`: refer to the SAFE_ID pattern itself instead of the removed command, preserving its semantics.
 
 ## Impact
 
-Scripts de métricas/eventos e seus testes; exigência de helper no instalador; fixtures e smoke de instalação; specs ativas e referências. O ciclo sequencial, revisão/merge, runtime, evidência de testes e registry continuam existentes. Não alterar aplicações, M2T ou histórico arquivado; suporte Codex pertence à #77 e limpeza ampla à #78.
+Scripts of metrics/events and their tests; helper requirements in the installer; fixtures and installation smoke; active specs and references. The sequential cycle, revision/merge, runtime, test evidence and registry remain existing. Do not change applications, M2T or archived history; Codex support belongs to #77 and wide cleaning to #78.

@@ -2,93 +2,93 @@
 
 ## Purpose
 
-Permitir atualização global explícita do pacote de workflow com integridade, conservação do estado anterior e diagnóstico honesto de instalações legadas.
+Allow explicit global update of the workflow package with integrity, conservation of the previous state and honest diagnosis of legacy facilities.
 
 ## ADDED Requirements
 
-### Requirement: Atualização global explícita e completa
-O workflow SHALL atualizar por uma invocação explicitamente solicitada todos os componentes gerenciados do pacote global do agente suportado para uma única revisão Git completa aprovada. MUST NOT atualizar automaticamente ao iniciar sessão, issue ou milestone.
+### Requirement: Explicit and complete global update
+Workflow SHALL update by explicitly requested invocation all managed components of the global agent package supported for a single approved full Git review. You MUST NOT automatically update when signing in, issue or milestone.
 
-#### Scenario: Nova revisão para dois projetos
-- **WHEN** a pessoa solicita atualização da instalação global OpenCode para uma revisão aprovada que inclui skill nova e helper alterado
-- **THEN** skills e referências, protocolos, templates e scripts passam a corresponder à mesma revisão e ficam disponíveis em dois projetos sem repetir a atualização em cada um
+#### Scenario: New revision for two projects
+- **WHEN** the person requests update of the global OpenCode installation for an approved review that includes new skill and modified helper
+- **THEN** skills and references, protocols, templates and scripts begin to match the same revision and are available in two projects without repeating the update in each
 
-#### Scenario: Tarefa comum sem pedido de atualização
-- **WHEN** o agente inicia tarefa de desenvolvimento ou consulta de status sem pedido explícito de atualizar o pacote
-- **THEN** nenhuma atualização do pacote é iniciada
+#### Scenario: Common task without update request
+- **WHEN** the agent starts development task or status query without explicit request to update the package
+- **THEN** no package update is started
 
-### Requirement: Cadeia de confiança de ponta a ponta
-O comando público de atualização SHALL autenticar a entrada executável por digest publicado independentemente do download e SHALL obter o pacote pela revisão Git completa aprovada, vinculando o manifesto à mesma revisão antes de ativar o pacote. MUST NOT executar entrada recebida apenas do canal do download nem resolver silenciosamente uma referência mutável como versão aprovada.
+### Requirement: End-to-end chain of trust
+The public update command SHALL authenticate the executable entry by published digest regardless of the download and SHALL obtain the package by the approved full Git revision, linking the manifest to the same revision before activating the package. It MUST NOT execute received entry only from the download channel or silently resolve a changeable reference as approved version.
 
-#### Scenario: Entrada e snapshot verificados
-- **WHEN** a entrada corresponde ao digest independente e o snapshot corresponde à revisão aprovada
-- **THEN** o pacote pode ser ativado e a revisão verificada é reportada
+#### Scenario: Verified input and snapshot
+- **WHEN** the entry corresponds to the independent digest and the snapshot corresponds to the approved revision.
+- **THEN** the package can be activated and the verified review is reported
 
-#### Scenario: Entrada adulterada ou SHA divergente
-- **WHEN** o download da entrada diverge do digest ou o snapshot diverge da revisão aprovada
-- **THEN** a execução ou ativação é recusada, respectivamente, e a instalação anterior permanece funcional
+#### Scenario: Input tampered or SHA divergent
+- **WHEN** the download of the input differs from the digest or the snapshot differs from the approved review.
+- **THEN** the execution or activation is refused, respectively, and the previous installation remains functional.
 
-### Requirement: Revisões consistentes e recuperação
-A atualização SHALL validar a propriedade e integridade da versão anterior e da nova antes da troca de versão ativa. SHALL preservar uma instalação funcional anterior diante de erro e MUST NOT apagar versões ou arquivos de propriedade desconhecida.
+### Requirement: Consistent revisions and recovery
+The update SHALL validate the property and integrity of the previous version and the new one before the active version change. It SHALL preserve a previous functional installation in the face of error and MUST NOT delete versions or files of unknown property.
 
-#### Scenario: Falha na preparação ou publicação
-- **WHEN** ocorre falha antes da ativação, inclusive após criar vínculos novos ou alterar orientação gerenciada
-- **THEN** a revisão anterior continua ativa e funcional e os efeitos gerenciados preparatórios são revertidos ou marcados como pendência sem alegar sucesso
+#### Scenario: Failed to prepare or publish
+- **WHEN** failure occurs before activation, including after creating new links or changing managed guidance
+- **THEN** the previous review remains active and functional and the managerial effects are reversed or marked as pending without claiming success.
 
-#### Scenario: Repetição da mesma revisão
-- **WHEN** a revisão solicitada já está ativa e todos os vínculos/arquivos gerenciados estão íntegros
-- **THEN** a operação informa `already current` e não duplica orientações, vínculos nem conteúdo
+#### Scenario: Repeating the same revision
+- **WHEN** the requested review is already active and all managed links/files are intact.
+- **THEN** the operation informs `already current` and does not duplicate guidelines, links or content
 
-#### Scenario: Estado antigo alterado ou sem origem comprovável
-- **WHEN** o manifesto, os bytes ou permissões gerenciadas da instalação ativa anterior não correspondem à origem verificável
-- **THEN** a atualização bloqueia antes de alterar a instalação ativa e informa a necessidade de reconciliação
+#### Scenario: Previous state was modified or its provenance cannot be verified
+- **WHEN** the manifest, the bytes or managed permissions of the previous active installation do not match the verifiable origin
+- **THEN** the update blocks before changing the active installation and informs the need for reconciliation
 
-### Requirement: Preservação e diagnóstico de instalações anteriores
-A atualização SHALL preservar arquivos locais e globais não gerenciados e personalizações. SHALL inventariar skills globais legadas de `skills.sh` no diretório de skills OpenCode do usuário e diagnosticar sombras/cópias locais somente no projeto identificado/acessível, comparando origem, baseline e conteúdo sem presumir propriedade pelo nome. MUST NOT declarar migrados projetos não inspecionados.
+### Requirement: Preservation and diagnosis of previous installations
+Update SHALL preserve unmanaged local and global files and customizations. SHALL inventory global skills bequeathed from `skills.sh` in the user's OpenCode Skills directory and diagnose local shadows/copies only in the identified/accessible project, comparing source, baseline and content without assuming ownership by name. MUST NOT declare migrated projects not inspected.
 
-#### Scenario: Skill global legada de skills.sh com nome conflitante
-- **WHEN** o diretório global OpenCode contém uma skill homônima instalada por `skills.sh`, com origem/baseline comprováveis ou incertos
-- **THEN** o workflow compara metadados de origem, baseline confiável e conteúdo atual, informa conflito e caminho de migração, sem sobrescrever entrada desconhecida, personalizada ou de outra origem nem declarar atualização completa da integração
+#### Scenario: Legacy global skill of skills.sh with conflicting name
+- **WHEN** the OpenCode global directory contains a homonymous skill installed by `skills.sh`, with verifiable or uncertain source/baseline
+- **THEN** the workflow compares metadata of origin, reliable baseline and current content, informs conflict and migration path, without overwriting unknown entry, custom or from another source nor declare complete update of integration
 
-#### Scenario: Skill global legada sem colisão
-- **WHEN** uma skill global de `skills.sh` não colide com o pacote oficial
-- **THEN** ela permanece intocada, é distinguida dos vínculos gerenciados e não é declarada migrada sem prova
+#### Scenario: Global Skill Legacy Without Collision
+- **WHEN** a global `skills.sh` skill does not collide with the official package
+- **THEN** it remains untouched, is distinguished from the managed bonds and is not declared migrated without proof.
 
-#### Scenario: Skill local personalizada sombreia a global
-- **WHEN** o projeto identificado contém uma skill homônima local modificada ou de origem desconhecida
-- **THEN** a skill local permanece intocada, a precedência é informada e sua migração permanece pendente
+#### Scenario: Local custom skill shades the global
+- **WHEN** the identified project contains a homonymous local skill modified or of unknown origin.
+- **THEN** the local skill remains untouched, the precedence is informed and its migration remains pending
 
-#### Scenario: Cópia legada comprovadamente idêntica
-- **WHEN** uma skill ou cópia `.ai-workflow/` no projeto identificado tem baseline confiável e é comprovadamente idêntica ao artefato oficial anterior
-- **THEN** o workflow apenas diagnostica por padrão; somente após opt-in adicional explícito para esse projeto e esses caminhos pode reconciliar os artefatos comprovados, preservando regras e arquivos locais não gerenciados
+#### Scenario: Legacy copy proven to be identical
+- **WHEN** a skill or copy `.ai-workflow/` in the identified project has reliable baseline and is proven identical to the previous official artifact
+- **THEN** the workflow reports diagnostics by default and reconciles verified artifacts only after explicit opt-in for that project and those paths, preserving unmanaged local rules and files
 
-#### Scenario: Pedido natural sem opt-in local
-- **WHEN** a pessoa pede “atualize o my-ai-skills” para o pacote global sem autorizar projeto e caminhos de migração
-- **THEN** o pacote global pode ser atualizado, mas cópias e instruções do repositório atual ficam intocadas, mesmo que coincidam com o baseline, e sua reconciliação é relatada como pendente
+#### Scenario: Natural request without local opt-in
+- **WHEN** the person asks “update the my-ai-skills” for the global package without authorising project and migration paths
+- **THEN** the global package can be updated, but copies and instructions of the current repository are untouched, even if they coincide with the baseline, and their reconciliation is reported as pending
 
-#### Scenario: Opt-in local para caminhos delimitados
-- **WHEN** a pessoa autoriza separadamente reconciliar caminhos enumerados em um projeto identificado após inventário e comparação confiáveis
-- **THEN** apenas esses caminhos comprovadamente pertencentes ao workflow podem ser alterados, sem modificar regras não gerenciadas nem outros projetos
+#### Scenario: Opt-in local for delimited paths
+- **WHEN** the person separately authorizes to reconcile paths listed in a project identified after reliable inventory and comparison
+- **THEN** only these paths proven to belong to the workflow can be changed without modifying unmanaged rules or other projects.
 
-#### Scenario: Cópia sem baseline ou projeto fechado
-- **WHEN** uma cópia existente não tem propriedade comprovável ou o projeto consumidor não foi inspecionado
-- **THEN** nenhum arquivo local é substituído/apagado e o relatório deixa a migração explicitamente pendente
+#### Scenario: Copy without baseline or closed project
+- **WHEN** an existing copy has no proven property or the consumer design has not been inspected
+- **THEN** no local file is replaced/deleted and the report leaves migration explicitly pending
 
-### Requirement: Relatório de atualização verificável
-A operação SHALL informar agente, escopo, SHA anterior e SHA realmente ativo após a tentativa, estado dos componentes (`updated`, `already current`, `partial`, `blocked`) e pendências de reconciliação, sem revelar segredos ou confundir pacote global atualizado com migração dos projetos.
+### Requirement: Verifiable update report
+The operation SHALL inform agent, scope, previous SHA and SHA really active after the attempt, state of the components (`updated`, `already current`, `partial`, `blocked`) and pending reconciliation, without revealing secrets or confusing updated global package with project migration.
 
-#### Scenario: Atualização bem-sucedida com sombra local
-- **WHEN** o pacote global é atualizado mas uma skill local ainda o sombreia
-- **THEN** o relatório mostra o novo SHA global e o conflito local pendente, sem declarar migração completa
+#### Scenario: Update bem-sucedida with local shadow
+- **WHEN** the global package is updated but a local skill still shades it
+- **THEN** the report shows the new global SHA and the pending local conflict, without declaring full migration
 
-#### Scenario: Colisão com skill global legada
-- **WHEN** uma skill global `skills.sh` ocupa um caminho exigido pelo pacote gerenciado e não há migração segura autorizada
-- **THEN** o relatório distingue revisão global efetivamente ativa, conflito de integração e passos pendentes, sem declarar pacote integralmente utilizável
+#### Scenario: Collision with legacy global skill
+- **WHEN** a global skill `skills.sh` takes a path required by the managed package and there is no secure migration authorized
+- **THEN** the report distinguishes effectively active global review, integration conflict and pending steps, without declaring fully usable package
 
-#### Scenario: Falha antes da ativação
-- **WHEN** a atualização falha antes da troca do pacote ativo
-- **THEN** o relatório mostra SHA anterior ainda ativo, SHA pretendido e causa/pendências, sem declarar atualização completa
+#### Scenario: Failed before activation
+- **WHEN** update fails before active package exchange
+- **THEN** the report shows SHA previous still active, SHA desired and cause/dependencies, without declaring full update
 
-#### Scenario: Pedido natural em ambiente Web
-- **WHEN** a pessoa pede “atualize o my-ai-skills” sem acesso do agente ao computador onde está instalado
-- **THEN** o agente informa a limitação e o procedimento CLI confiável, sem afirmar ter atualizado a máquina
+#### Scenario: Natural request in web environment
+- **WHEN** the person asks “update my-ai-skills” without access of the agent to the computer where it is installed
+- **THEN** the agent informs the limitation and the CLI reliable procedure without claiming to have updated the machine.

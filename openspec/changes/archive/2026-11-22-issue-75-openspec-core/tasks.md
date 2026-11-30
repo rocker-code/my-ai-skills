@@ -2,26 +2,26 @@
 
 ## 1. Checkpoint single-issue
 
-- [x] 1.1 Inventariar consumidores ativos dos wrappers e salvaguardas não nativas; verificar revisão base, perfil OpenSpec e referências rastreadas antes de remover arquivos.
-- [x] 1.2 Reduzir protocolo e adaptador ao ciclo oficial e integrações necessárias; migrar audit/ready/explore e entradas públicas sem repetir lifecycle; verificar cenário simples e replanejamento material.
-- [x] 1.3 Consolidar revisão independente e loop de correção/merge no HEAD final; preservar testes/CI, proteção e modos auto/manual; verificar cenários HEAD igual, push e check falho.
-- [x] 1.4 Adicionar simplify opcional pequeno e três princípios de engenharia; verificar preservação de contratos/erros e ausência de estágio obrigatório com cenários de código claro e melhoria concreta.
-- [x] 1.5 Migrar comunicação dos consumidores para corpo da issue/OpenSpec/PR/checks, retirando comentário operacional e Kaizen obrigatório; verificar que blockers reais e discussões de review continuam possíveis sem apagar história.
-- [x] 1.6 Migrar referências/gerador/testes e README PT/EN do single-issue; sincronizar referências, verificar idempotência/links e rodar os testes direcionados afetados antes do próximo checkpoint.
+- [x] 1.1 Invent active consumers of wrappers and non-native safeguards; check base review, OpenSpec profile, and tracked references before removing files.
+- [x] 1.2 Reduce protocol and adaptor to the official cycle and necessary integrations; migrate audit/ready/explore and public entries without repeating lifecycle; check simple scenario and material replanning.
+- [x] 1.3 Consolidate independent review and correction/merge loop in HEAD final; preserve tests/CI, auto/manual protection and modes; check scenarios HEAD equal, push and check failed.
+- [x] 1.4 Add optional small simplefy and three engineering principles; check preservation of contracts/errors and absence of mandatory internship with clear code scenarios and concrete improvement.
+- [x] 1.5 Migrate consumer communication to body from issue/OpenSpec/PR/checks, withdrawing operational comment and mandatory Kaizen; check that real blockers and review discussions remain possible without erasing history.
+- [x] 1.6 Migrate references/generator/tests and README PT/EN of single-issue; sync references, check idempotence/links and run targeted tests affected before the next checkpoint.
 
 ## 2. Checkpoint scheduler sequencial
 
-- [x] 2.1 Reduzir milestone-orchestrator a escopo, dependências, uma issue ativa e ownership; verificar forward-test com issues independentes e consumidor bloqueado, sem planejamento/execução paralelos entre issues.
-- [x] 2.2 Migrar retomada e consultas de status para fontes Git/GitHub/OpenSpec/runtime existentes; verificar interrupções após Propose/Apply, PR existente e blocker estacionado sem duplicação nem resultado inventado.
-- [x] 2.3 Atualizar docs/protocolos/consumidores de fila, housekeeping e evolução; aplicar o delta de `m2t-worktree-lifecycle` retirando apenas a dependência de Kaizen e verificar next issue/cleanup elegível sem Kaizen, mantendo todos os demais gates e ausência de issues cosméticas/duplicadas.
-- [x] 2.4 Migrar referências e testes do scheduler; sincronizar/idempotência, verificar links e executar cenários controlados com subagentes apenas dentro da issue ativa.
+- [x] 2.1 Reduce milestone-orchestrator scope, dependencies, an active issue and ownership; check forward-test with independent issues and blocked consumer, without parallel planning/execution between issues.
+- [x] 2.2 Migrate resume and status queries to existing Git/GitHub/OpenSpec/runtime fonts; check interruptions after Propose/Apply, PR existing and parked blocker without duplication or invented result.
+- [x] 2.3 Update docs/protocols/consumers of queue, housekeeping and evolution; apply the delta of `m2t-worktree-lifecycle` removing only Kaizen dependency and check next issue/cleanup eligible without Kaizen, keeping all other gates and absence of cosmetic/duplicated issues.
+- [x] 2.4 Migrate scheduler references and tests; sync/idempotence, check links and run controlled scenarios with subagents only within active issue.
 
-## 3. Integração final
+## 3. Final integration
 
-- [x] 3.1 Executar suíte unittest obrigatória e testes de distribuição/ownership/evidence; resolver regressões e registrar resultados reais, sem métricas de tempo do workflow.
-- [x] 3.2 Inspecionar suporte oficial de Verify, habilitá-lo oficialmente se suportado mas ainda não gerado, invocá-lo por padrão e relatar limitação real ou falha de habilitação com precisão; validar mudança com `openspec validate issue-75-openspec-core --strict`, tratar findings e obter revisão independente do candidato final.
+- [x] 3.1 Run mandatory unitest suite and distribution/ownership/evidence tests; resolve regressions and record real results without workflow time metrics.
+- [x] 3.2 Inspect Verify's official support, officially enable it if supported but not yet generated, invoke it by default and report actual limitation or license failure with precision; validate change with `openspec validate issue-75-openspec-core --strict`, treat endings and obtain independent review of the final candidate.
 
 ## Workflow follow-up
 
-- Arquivar pelo OpenSpec oficial no mesmo branch após implementação, testes, validação e revisão aplicáveis; inspecionar spec sincronizada e archive.
-- Preparar PR da issue #75 com provas reais, limitações e remoções; confirmar checks e merge autorizado antes de iniciar #76, ou estacionar explicitamente quando houver bloqueio real.
+- File through the official OpenSpec in the same branch after implementation, testing, validation and revision applicable; inspect synchronized and archived spec.
+- Prepare PR from issue #75 with real proofs, limitations and removals; confirm checks and merge authorized before starting #76, or park explicitly when there is real lock.

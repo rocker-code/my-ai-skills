@@ -1,10 +1,10 @@
 ## REMOVED Requirements
 
-### Requirement: Referências de evidência no registro de run
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Evidence references in the run record
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 
-### Requirement: Leitura retrocompatível de registros anteriores
-**Reason**: Contrato do coletor de eventos/métricas descontinuado pela #76.
-**Migration**: Preservar histórico; usar fontes nativas e provas existentes sem comentários operacionais nem cálculo de duração.
+### Requirement: Backward-compatible reading of earlier records
+**Reason**: Event collector/metric contract discontinued by #76.
+**Migration**: Preserve history; use native sources and existing proofs without operational comments or calculation of duration.
 

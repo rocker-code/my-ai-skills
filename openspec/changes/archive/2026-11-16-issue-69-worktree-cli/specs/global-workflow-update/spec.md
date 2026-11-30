@@ -2,28 +2,28 @@
 
 ## ADDED Requirements
 
-### Requirement: Launcher gerenciado acompanha atualização global
-A atualização global explícita SHALL manter o comando `worktree-reservation` apontado à versão ativa validada e SHALL preservar o launcher anterior em caso de falha. MUST NOT substituir ou remover comando personalizado/sem propriedade comprovada.
+### Requirement: Managed launcher follows the global update
+The explicit global update SHALL keep the `worktree-reservation` command pointed to the validated active version and SHALL preserve the previous launcher in case of failure. It MUST NOT replace or remove custom command/without proven property.
 
-#### Scenario: Nova versão ativada
-- **WHEN** uma atualização validada publica uma nova revisão do pacote
-- **THEN** a mesma invocação global executa o helper da revisão ativa com módulos acompanhantes compatíveis, sem instalar launcher duplicado
+#### Scenario: New version enabled
+- **WHEN** a validated update publishes a new package review
+- **THEN** the same global invocation executes the active review helper with compatible accompanying modules, without installing duplicate launcher
 
-#### Scenario: Falha de publicação e rollback
-- **WHEN** a atualização falha antes da ativação da revisão nova
-- **THEN** o comando global continua executando a revisão anterior funcional e o instalador informa a falha sem remover o launcher anterior
+#### Scenario: Failed to publish and rollback
+- **WHEN** update fails before activation of new revision
+- **THEN** the global command continues to perform the previous functional revision and the installer informs the failure without removing the previous launcher
 
-#### Scenario: Launcher antigo alterado
-- **WHEN** o comando no PATH tem bytes, modo ou origem divergentes do registro gerenciado
-- **THEN** a atualização bloqueia antes de sobrescrevê-lo e preserva o comando e a instalação ativa
+#### Scenario: Ancient Launcher Changed
+- **WHEN** the command in PATH has diverging bytes, mode or origin of the managed record
+- **THEN** the update blocks before overwriting it and preserves the command and active installation
 
-### Requirement: Atualização pública usa pin novo verificado
-`scripts/update.sh` SHALL baixar `scripts/install.sh` da revisão escolhida em `main` e executar o instalador A por SHA Git completo e SHA-256 literal publicados em B. MUST NOT declarar a nova interface distribuída enquanto B fixar o instalador antigo.
+### Requirement: Public update uses a newly verified pin
+`scripts/update.sh` SHALL download `scripts/install.sh` from the revision chosen in `main` and execute installer A by SHA complete Git and SHA-256 literal published in B. MUST NOT declare the new distributed interface while B fixes the old installer.
 
-#### Scenario: Atualização pública documentada
-- **WHEN** o usuário executa o comando de atualização documentado com HOME/PATH descartáveis, partindo de instalação anterior funcional
-- **THEN** `scripts/update.sh` obtém o launcher de B, valida os bytes de A pelo digest literal, troca `active` para a revisão escolhida e a mesma invocação `worktree-reservation` importa módulos da revisão nova sem launcher duplicado
+#### Scenario: Documented Public Update
+- **WHEN** the user executes the update command documented with HOME/PATH disposable, starting from previous functional installation
+- **THEN** `scripts/update.sh` gets the B launcher, validates the bytes of A by the literal digest, swaps `active` for the chosen revision and the same invocation `worktree-reservation` imports modules from the new review without duplicate launcher
 
-#### Scenario: Colisão ou falha via atualização pública
-- **WHEN** o PATH contém comando alheio, o launcher gerenciado divergiu ou há falha antes de publicar a nova revisão
-- **THEN** a atualização documentada falha sem tomar posse do comando alheio, preserva o launcher anterior gerenciado e mantém `active` anterior funcional
+#### Scenario: Collision or failure via public update
+- **WHEN** the PATH contains command of others, the managed launcher diverged or there is failure before publishing the new review
+- **THEN** the documented update fails without taking possession of the other's command, preserves the previously managed launcher and maintains `active` previous functional

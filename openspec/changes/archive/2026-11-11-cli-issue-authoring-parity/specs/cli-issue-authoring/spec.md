@@ -1,31 +1,31 @@
 ## Purpose
 
-Garantir que pedidos naturais de autoria no CLI produzam issues com o padrão existente do Web, sem alterar o ciclo de implementação.
+Ensure that natural authorship requests in CLI produce issues with the existing Web standard, without changing the implementation cycle.
 
 ## ADDED Requirements
 
-### Requirement: Autoria CLI com padrão compartilhado
-O agente CLI SHALL aplicar o padrão de autoria e o template atuais do protocolo Web ao criar ou refinar issues, com evidências, critérios observáveis e cenários proporcionais ao risco.
+### Requirement: CLI issue authoring uses the shared standard
+The agent CLI SHALL apply the current pattern of authorship and template of the Web protocol when creating or refining issues, with evidence, observable criteria and scenarios proportional to the risk.
 
-#### Scenario: Pedido natural de criação no CLI
-- **WHEN** o usuário pede para criar uma issue no OpenCode, Codex CLI ou Claude Code
-- **THEN** a entrada de criação exige resumo, comportamento, escopo e não objetivos, evidências/revisão e tabela de cenários com camada sugerida
-- **AND** contratos, system design, wireframe e i18n são exigidos apenas quando aplicáveis
+#### Scenario: Natural request for creation in CLI
+- **WHEN** the user asks to create an issue in OpenCode, Codex CLI or Claude Code
+- **THEN** the creation input requires abstract, behavior, scope and non-objectives, evidence/review and scenario table with suggested layer.
+- **AND** contracts, system design, wireless and i18n are required only when applicable
 
-#### Scenario: Refinamento pontual
-- **WHEN** o usuário pede uma revisão pontual de issue pelo CLI
-- **THEN** o agente aplica o mesmo padrão preservando decisões e conteúdo fora do escopo autorizado
+#### Scenario: Punctuary refinement
+- **WHEN** the user asks for a point review of issue by CLI
+- **THEN** the agent applies the same standard preserving decisions and content outside the authorized scope
 
-### Requirement: Compatibilidade e limite de execução
-A autoria CLI SHALL preservar as entradas Web e encerrar no backlog, sem iniciar implementação ou OpenSpec e sem exigir confirmações extras para publicação já autorizada.
+### Requirement: Compatibility and execution boundary
+Authorship CLI SHALL preserve web entries and close in the backlog, without initiating implementation or OpenSpec and without requiring extra confirmations for already authorized publication.
 
-#### Scenario: Migração de instruções sem mudar o Web
-- **WHEN** o pacote é atualizado com o suporte de autoria CLI
-- **THEN** skills e protocolos Web permanecem inalterados e pedidos de implementação continuam no fluxo existente
+#### Scenario: Migration of instructions without changing the web
+- **WHEN** the package is updated with author support CLI
+- **THEN** Skills and Web protocols remain unchanged and implementation requests continue in the existing flow
 
-### Requirement: Referências portáveis
-As skills de autoria CLI SHALL receber cópias sincronizadas dos protocolos de autoria e referências visuais para funcionar também quando distribuídas isoladamente.
+### Requirement: Portable references
+The skills of authorship CLI SHALL receive synchronized copies of the authorship protocols and visual references to function also when distributed separately.
 
-#### Scenario: Sincronização repetida
-- **WHEN** as referências são geradas duas vezes
-- **THEN** correspondem às fontes oficiais e a segunda execução não produz diferenças
+#### Scenario: Repeated sync
+- **WHEN** the references are generated twice.
+- **THEN** correspond to official sources and the second execution produces no differences

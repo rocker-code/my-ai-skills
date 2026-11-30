@@ -2,55 +2,55 @@
 
 ## ADDED Requirements
 
-### Requirement: Seleção independente de OpenCode e Codex
-O instalador SHALL suportar `opencode`, `codex` ou ambos por seleção explícita repetível. SHALL exigir somente o runtime de cada agente efetivamente selecionado e dependências comuns. MUST NOT escolher agentes pela mera presença no PATH ou modificar uma integração não selecionada.
+### Requirement: Independent selection of OpenCode and Codex
+The installer SHALL support `opencode`, `codex` or both by explicit repeatable selection. It SHALL require only the runtime of each agent effectively selected and common dependencies. It MUST NOT choose agents by mere presence in PATH or modify an unselected integration.
 
-#### Scenario: Instalação somente Codex
-- **WHEN** uma instalação inicial seleciona somente Codex com dependências disponíveis e sem OpenCode no PATH
-- **THEN** instalação e verificação concluem sem invocar OpenCode nem criar sua configuração
+#### Scenario: Installation only Codex
+- **WHEN** an initial installation selects only Codex with available dependencies and without OpenCode in PATH
+- **THEN** installation and verification complete without invoking OpenCode or creating its configuration
 
-#### Scenario: Instalação somente OpenCode
-- **WHEN** uma instalação inicial seleciona somente OpenCode V2 e Codex não está no PATH
-- **THEN** o fluxo existente permanece disponível sem invocar Codex nem criar orientação Codex
+#### Scenario: OpenCode only installation
+- **WHEN** an initial installation selects only OpenCode V2 and Codex is not in PATH
+- **THEN** the existing flow remains available without invoking Codex or creating Codex orientation
 
-#### Scenario: Ambos selecionados
-- **WHEN** a pessoa seleciona os dois agentes
-- **THEN** cada runtime é verificado, os dois descobrem a mesma revisão canônica e o relatório enumera ambos
+#### Scenario: Both selected
+- **WHEN** the person selects the two agents
+- **THEN** each runtime is verified, the two discover the same canonical review and the report lists both
 
-#### Scenario: Seleção inicial ausente ou inválida
-- **WHEN** não há instalação verificável e nenhum agente é selecionado, ou há identificador não suportado
-- **THEN** a entrada pública falha com seleção suportada e sem publicação nem escolha silenciosa
+#### Scenario: Missing or invalid initial selection
+- **WHEN** no verifiable installation and no agent is selected, or there is unsupported identifier
+- **THEN** public entry fails with supported selection and without publication or silent choice
 
-### Requirement: Descoberta nativa de uma fonte canônica
-As integrações SHALL expor as mesmas skills/protocolos de um único snapshot validado pelos caminhos nativos documentados. A seleção instalada SHALL ser distinguível do inventário imutável do pacote. MUST NOT manter uma segunda implementação do workflow nem restaurar o plugin pessoal.
+### Requirement: Native discovery from one canonical source
+The integrations SHALL expose the same skills/protocols of a single snapshot validated by the documented native paths. The installed selection SHALL be distinguishable from the unchanging inventory of the package. it MUST NOT maintain a second implementation of the workflow or restore the personal plugin.
 
-#### Scenario: Dois repositórios e worktree
-- **WHEN** Codex ou OpenCode selecionado é iniciado em dois projetos e numa worktree com espaços no caminho
-- **THEN** as skills globais resolvem para o mesmo snapshot ativo, sem copiar o workflow para cada projeto
+#### Scenario: Two repositories and worktree
+- **WHEN** Selected Codex or OpenCode is started in two projects and in a worktree with spaces on the way
+- **THEN** global skills solve for the same active snapshot without copying the workflow for each project
 
-#### Scenario: Configuração efetiva de Codex
-- **WHEN** existe CODEX_HOME customizado, configuração de usuário ou orientação com precedência superior
-- **THEN** a integração usa os caminhos efetivos documentados, preserva config, credenciais e restrições e informa orientação sombreada sem alegar carregamento comprovado
+#### Scenario: Effective Codex Configuration
+- **WHEN** there is CODEX_HOME custom, user configuration or guidance with superior precedence
+- **THEN** the integration uses the effective documented paths, preserves config, credentials and restrictions and informs shadowed orientation without claiming proven loading.
 
-#### Scenario: Skill homônima ou instrução sem ownership
-- **WHEN** um destino de qualquer integração contém arquivo/link desconhecido, conteúdo personalizado ou bloco sem origem comprovada
-- **THEN** a instalação preserva esse conteúdo e bloqueia publicação insegura, sem assumir propriedade pelo nome
+#### Scenario: Homonymous Skill or education without ownership
+- **WHEN** any integration destination contains an unknown file or link, customized content, or a block whose provenance cannot be verified
+- **THEN** the installation preserves this content and blocks unsafe publication without taking ownership by the name of
 
-### Requirement: Cinco skills oficiais no runtime selecionado
-A integração SHALL comprovar descoberta e invocação nativas de Explore, Propose, Apply, Verify e Archive em sessão nova do agente selecionado. Verify SHALL ser habilitado oficialmente quando suportado e usado por padrão após Apply. MUST preservar ferramentas/configurações existentes e autorização de bootstrap; leitura direta de arquivo ou resposta de stub MUST NOT valer como prova nativa.
+### Requirement: Five official skills in the selected runtime
+Integration SHALL prove discovery and native invocation of Explore, Propose, Apply, Verify and Archive in new session of the selected agent. Verify SHALL be officially enabled when supported and used by default after Apply. It MUST preserve existing tools/configurations and bootstrap authorization; direct reading of file or stub response MUST NOT be valid as native proof.
 
-#### Scenario: Codex com projeto novo e projeto mult tool existente
-- **WHEN** o primeiro uso autorizado prepara a integração oficial para Codex em projeto descartável novo ou com outras ferramentas
-- **THEN** cinco skills oficiais são descobertas/invocadas no Codex novo, mantendo a união de ferramentas, config/specs/changes e personalizações
+#### Scenario: Codex with new design and existing multitool design
+- **WHEN** the first authorized use prepares the official integration for Codex in new disposable design or with other tools
+- **THEN** five official skills are discovered/invoked in the new Codex, maintaining tool union, config/specs/changes and customizations
 
-#### Scenario: Verify suportado ainda ausente
-- **WHEN** o perfil oficial suporta Verify mas ainda não gerou sua skill
-- **THEN** o fluxo preserva escolhas existentes ao habilitá-lo oficialmente e prova sua invocação, sem verificador substituto
+#### Scenario: Verify supported still missing
+- **WHEN** the official profile supports Verify but has not yet generated its skill
+- **THEN** the flow preserves existing choices by officially enabling it and proves its invocation, without substitute checker
 
-#### Scenario: Credencial ou capacidade ausente no smoke
-- **WHEN** a execução nativa não pode autenticar, descobrir ou invocar uma skill exigida
-- **THEN** a prova fica explicitamente não executada ou bloqueada com causa e ação; existência de arquivo, help e sucesso dos unitários não aprovam o smoke
+#### Scenario: Credential or capacity absent in smoking
+- **WHEN** native execution cannot authenticate, discover or invoke a required skill
+- **THEN** the proof is explicitly not executed or blocked with cause and action; existence of file, help and success of the units do not approve the smoke
 
-#### Scenario: OpenCode permanece comprovado
-- **WHEN** o smoke OpenCode é executado após a ampliação
-- **THEN** comprova também Verify, além das quatro skills anteriores, sem fabricar comandos legados nem exigir Codex
+#### Scenario: OpenCode remains proven
+- **WHEN** OpenCode smoke runs after zoom
+- **THEN** Verify also proves, in addition to the four previous skills, without manufacturing legacy commands or requiring Codex

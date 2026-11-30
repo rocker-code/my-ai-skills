@@ -1,114 +1,114 @@
 # validation-preflight Specification
 
 ## Purpose
-Definir o pré-flight de impacto e validação que o fluxo aplica antes de execuções caras, para detectar cedo mudanças transversais de configuração, pré-condições técnicas inválidas, instruções de política desatualizadas e falhas preexistentes, sem substituir a prova ampla nem os gates exigidos.
+Set the pre-flight of impact and validation that the flow applies before expensive executions, to early detect cross-sectional changes of configuration, invalid technical preconditions, outdated policy instructions and pre-existing failures, without replacing the wide proof or the required gates.
 
 ## Requirements
 
-### Requirement: Inventário de configuração compartilhada no Explore
+### Requirement: Shared configuration inventory during Explore
 
-Durante o Explore, o fluxo SHALL identificar se a mudança altera configuração compartilhada, defaults globais, toolchain ou infraestrutura de teste consumidos fora do módulo alterado. Quando houver, o fluxo MUST listar os consumidores reais encontrados no código, com caminho de arquivo, e as premissas de fixture que dependem do valor anterior.
+During Explore, the flow SHALL identify whether the change changes shared configuration, global defaults, toolchain or test infrastructure consumed outside the changed module. When there is, the flow MUST list the actual consumers found in the code, with file path, and the fixture assumptions that depend on the previous value.
 
 #### Scenario: Troca de defaults regionais (T1)
 - **WHEN** o plano altera defaults en_US/US/USD para pt_BR/BR/BRL
-- **THEN** a matriz requisito→teste lista os consumidores reais afetados (por exemplo fixtures de endereço US, valores em USD, textos em inglês, rótulos de importação/CSV) com caminho de evidência e a premissa de fixture de cada um
+- **THEN** the requirement matrix→test lists the actual consumers affected (e.g. address fixtures US, values in USD, English texts, import labels/CSV) with evidence path and the fixture premise of each
 
-#### Scenario: Consumidor não encontrado
-- **WHEN** a busca por consumidores não encontra uso fora do módulo alterado
-- **THEN** o plano registra a busca realizada e a conclusão "sem impacto transversal", sem criar linhas de matriz adicionais
+#### Scenario: Consumer not found
+- **WHEN** the search for consumers does not find use outside the modified module.
+- **THEN** the plan records the search performed and the conclusion "without transversal impact", without creating additional matrix lines.
 
-### Requirement: Fronteiras Magento no inventário
+### Requirement: Magento boundaries in the inventory
 
-Em repositórios Magento, o inventário de configuração compartilhada MUST considerar país, locale, moeda, timezone e demais defaults que afetam fixtures, importadores, Admin, pagamentos e e-mails.
+In Magento repositories, the shared configuration inventory MUST consider country, locale, currency, timezone and other defaults that affect fixtures, importers, Admin, payments and e-mails.
 
-#### Scenario: Default de moeda alterado
-- **WHEN** a mudança altera a moeda base ou de exibição
-- **THEN** o inventário avalia fixtures com valores monetários, importadores, Admin, pagamentos e e-mails e registra quais foram encontrados no código
+#### Scenario: Changed currency default
+- **WHEN** change changes base currency or display currency
+- **THEN** the inventory evaluates fixtures with monetary values, importers, admin, payments and e-mails and records which were found in the code of
 
-### Requirement: Amostra representativa antes da rodada ampla
+### Requirement: Representative sample before the full run
 
-Para mudança com impacto transversal, o plano SHALL escolher, na mesma matriz requisito→teste existente, uma amostra representativa por fronteira afetada, justificada pelo consumidor real no código, para executar antes da rodada ampla. A amostra MUST reutilizar testes existentes quando eles cobrem a fronteira. O fluxo MUST NOT tratar a aprovação da amostra como equivalente à suíte ampla ou a gates locais/hospedados exigidos pelo consumidor.
+For change with transversal impact, the plan SHALL choose, in the same required matrix→test, a representative sample by affected border, justified by the actual consumer in the code, to run before the wide round. MUST reuse existing tests when they cover the border. MUST NOT treat the approval of the sample as equivalent to the large suite or local gate/hosts required by the consumer.
 
-#### Scenario: Amostra focal passa e suíte ampla continua obrigatória
-- **WHEN** a amostra representativa passa
-- **THEN** o registro de validação a identifica como rodada focal e a suíte ampla e os gates exigidos permanecem pendentes até serem executados
+#### Scenario: Focal sample passes and large suite remains mandatory
+- **WHEN** the representative sample passes through
+- **THEN** the validation record identifies it as a focal round and the large suite and the required gates remain pending until they are executed.
 
-#### Scenario: Nova obrigação mapeada e reuso
-- **WHEN** o pré-flight acrescenta uma linha à matriz
-- **THEN** a linha indica o critério de aceite ou risco concreto e o teste existente reutilizado, ou a justificativa para um teste novo
+#### Scenario: New mapped and reused obligation
+- **WHEN** pre-flight adds a line to the matrix
+- **THEN** the line indicates the criterion of acceptance or concrete risk and the existing reused test, or the justification for a new test
 
-### Requirement: Checklist técnico antes da primeira rodada cara
+### Requirement: Technical checklist before the first expensive run
 
-Antes da primeira execução cara (integração, funcional, suíte ampla ou hospedada), o Apply SHALL verificar e registrar: descoberta e caminhos dos testes, fixtures e rollback, fase e escopo de aplicação da configuração, checkout montado, vendor/toolchain aderente ao lockfile e isolamento do sandbox. Pré-condição reprovada MUST bloquear a rodada cara até correção ou bloqueio reportado.
+Before the first expensive execution (integration, functional, large or hosted suite), Apply SHALL verify and record: discovery and paths of the tests, fixtures and rollback, phase and scope of application of the configuration, mounted checkout, vendor/toolchain adherent to the lockfile and isolation of the sandbox. Pre-condition disapproved MUST block the face round until correction or lock reported.
 
-#### Scenario: Caminho ou fixture inválido (critério 2)
-- **WHEN** um teste planejado aponta para caminho inexistente, não é descoberto pela configuração do runner ou depende de fixture ausente
-- **THEN** o pré-flight registra a pré-condição reprovada e a rodada ampla não é iniciada até a correção
+#### Scenario: Invalid path or fixture (criteria 2)
+- **WHEN** a planned test points to nonexistent path, is not discovered by runner configuration or depends on fixture absent
+- **THEN** the pre-flight records the failed pre-condition and the wide round is not started until the correction.
 
 #### Scenario: Toolchain divergente do lock (T3)
-- **WHEN** a versão instalada de uma ferramenta difere da versão do lockfile (por exemplo PHPMD 2.15 instalado contra 3.x-dev no lock)
-- **THEN** a pré-condição técnica bloqueia a prova e o registro indica pacote, versão instalada e versão do lock
+- **WHEN** the installed version of a tool differs from the lockfile version (e.g. PHPMD 2.15 installed against 3.x-dev in lock)
+- **THEN** the technical precondition blocks the proof and the record indicates package, installed version and lock version.
 
-### Requirement: Ambiente divergente não é prova
+### Requirement: A divergent environment does not count as evidence
 
-O fluxo MUST NOT apresentar como prova o resultado obtido em ambiente cuja pré-condição técnica foi reprovada.
+The flow MUST NOT present as evidence the result obtained in environment whose technical precondition was failed.
 
-#### Scenario: Resultado em ambiente divergente
-- **WHEN** uma suíte é executada com vendor divergente do lockfile
-- **THEN** o resultado é registrado como não comprobatório e a execução é refeita após corrigir o ambiente
+#### Scenario: Result in a divergent environment
+- **WHEN** a suite is executed with diverging lockfile vendor
+- **THEN** the result is recorded as non-comprobatory and the execution is remade after correcting the environment.
 
-### Requirement: Reconciliação de política na retomada
+### Requirement: Policy reconciliation on resume
 
-Na retomada (Apply ou correção em sessão nova), o fluxo SHALL comparar as referências de política registradas no plano (caminhos e commit de leitura) com as instruções vigentes e registrar a reconciliação no handoff ou na issue. Instrução antiga MUST NOT ser aplicada silenciosamente contra a política atual.
+In the resumption (Apply or correction in new session), the flow SHALL compare the policy references recorded in the plan (paths and reading commit) with the current instructions and record reconciliation in the handoff or issue. Ancient instruction MUST NOT be applied silently against the current policy.
 
-#### Scenario: Política de Heavy Tests mudou entre proposta e Apply (T2)
-- **WHEN** o plano proíbe Heavy Tests hospedados e a política vigente do repositório passou a exigi-los
-- **THEN** o Apply registra a divergência, aplica o gate vigente e não trata a proibição antiga como válida
+#### Scenario: Heavy Tests Policy has changed between proposal and Apply (T2)
+- **WHEN** the plan prohibits hosted Heavy Tests and the current policy of the repository has gone to exigi-los
+- **THEN** Apply records the divergence, applies the current gate and does not treat the old prohibition as valid
 
-#### Scenario: Política inalterada
-- **WHEN** nenhuma referência de política mudou desde o commit do plano
-- **THEN** o registro indica "política inalterada" e nenhuma reconciliação é necessária
+#### Scenario: Policy unchanged
+- **WHEN** no policy reference has changed since the plan commit
+- **THEN** the record indicates "unchanged policy" and no reconciliation is necessary
 
-### Requirement: Precedência na reconciliação
+### Requirement: Precedence during reconciliation
 
-Gates exigidos pela política vigente do repositório SHALL se aplicar mesmo que o plano os omita ou proíba. Obrigações explícitas validadas no OpenSpec que a política atual não exige MUST permanecer até revisão pelo fluxo OpenSpec. Divergência que altere comportamento, contrato ou critério de aceite MUST seguir o gate de revisão OpenSpec existente.
+Gates required by the current repository policy SHALL if applicable even if the plan omits or prohibits them. Explicit obligations validated in OpenSpec that the current policy does not require MUST stay until revision by OpenSpec flow. Divergence that alters behavior, contract or criterion of acceptance MUST follow the existing OpenSpec revision gate.
 
-#### Scenario: Plano exige verificação extra que a política deixou de exigir
-- **WHEN** o OpenSpec validado exige uma verificação que a política atual não exige mais
-- **THEN** a verificação permanece obrigatória até uma revisão OpenSpec validada removê-la
+#### Scenario: Plan requires extra verification that policy no longer requires
+- **WHEN** validated OpenSpec requires a check that the current policy no longer requires
+- **THEN** verification remains mandatory until a validated OpenSpec review removes it
 
-### Requirement: Falha da base distinguida de regressão
+### Requirement: Distinguish baseline failures from regressions
 
-Quando uma suíte falhar, o fluxo SHALL comparar com evidência da base em ambiente equivalente antes de classificar a falha como preexistente, registrando evidência comparável, origem provável e ação definida. Uma suíte exigida que falha MUST NOT ser declarada aprovada por ser falha preexistente.
+When a suite fails, the flow SHALL be compared with evidence of the base in equivalent environment before classifying the failure as preexisting, recording comparable evidence, probable origin and defined action. A required suite that fails MUST NOT be declared approved because it is pre-existing failure.
 
-#### Scenario: Falha preexistente (critério 6)
-- **WHEN** a mesma falha ocorre na revisão base em ambiente equivalente
-- **THEN** a falha é registrada como preexistente com evidência, origem e ação, e o gate exigido permanece reprovado ou bloqueado, não aprovado
+#### Scenario: Preexisting failure (criteria 6)
+- **WHEN** the same failure occurs in the base review in equivalent environment.
+- **THEN** the failure is recorded as preexisting with evidence, origin and action, and the required gate remains failed or blocked, not approved.
 
-#### Scenario: Regressão introduzida
-- **WHEN** a falha não ocorre na base equivalente
-- **THEN** a falha é tratada como regressão da mudança e corrigida no escopo
+#### Scenario: Return introduced
+- **WHEN** failure does not occur at the equivalent base
+- **THEN** the failure is treated as regression of change and corrected in the scope of this study.
 
-### Requirement: Escopo antes de alterar testes externos
+### Requirement: Scope agreement before changing external tests
 
-Antes de alterar testes fora dos arquivos da mudança para corrigir uma falha, o fluxo MUST verificar se a correção cabe no escopo autorizado; caso contrário, MUST reportar bloqueio ou follow-up pelo fluxo existente.
+Before changing tests outside the files of the change to correct a failure, the flow MUST check whether the correction fits in the authorized scope; otherwise, it MUST report block or follow-up by the existing flow.
 
-#### Scenario: Correção fora do escopo
-- **WHEN** a falha preexistente exige alterar testes de outro módulo não coberto pela issue
-- **THEN** o fluxo registra o bloqueio ou follow-up em vez de alterar esses testes silenciosamente
+#### Scenario: Correction out of scope
+- **WHEN** the pre-existing failure requires changing tests of another module not covered by the issue
+- **THEN** the flow records the lock or follow-up instead of silently changing these tests
 
-### Requirement: Proporcionalidade
+### Requirement: Proportionality
 
-O pré-flight estendido SHALL ser aplicado somente quando houver impacto transversal ou execução cara. Mudança sem impacto transversal MUST NOT receber matriz extensa por padrão; mudança somente documental MUST usar validação documental/de pacote proporcional.
+The extended pre-flight SHALL be applied only when there is a cross-sectional impact or expensive execution. Change without cross-sectional impact MUST NOT receive extensive matrix by default; documental only change MUST use documental/proportional package validation.
 
-#### Scenario: Alteração documental (T4, critério 4)
-- **WHEN** a mudança altera apenas documentação
-- **THEN** o plano registra em uma linha a ausência de impacto transversal e a validação documental/de pacote aplicável, sem inventário de consumidores nem amostra representativa
+#### Scenario: Documentary amendment (T4, criterion 4)
+- **WHEN** the change changes only documentation
+- **THEN** the plan records in one line the absence of cross-sectional impact and the applicable document/package validation, without consumer inventory and representative sample.
 
-### Requirement: Integração ao fluxo e à revisão
+### Requirement: Integration with the workflow and review
 
-As sessões de planejamento e implementação/entrega em `develop` e o revisor independente, quando exigido, SHALL usar o pré-flight da política de testes compartilhada, sem etapa, comando ou checkpoint de aprovação novos. O revisor MUST verificar que rodada focal não valeu como suíte ampla, divergências de política foram reconciliadas e falhas preexistentes foram classificadas sem aprovar suíte exigida falhando. As cópias distribuídas MUST permanecer idênticas à fonte.
+The planning and implementation/delivery sessions in `develop` and the independent reviewer, when required, SHALL use the pre-flight of the shared test policy, without step, command or new approval checkpoint. The reviewer MUST verify that the focal round was not worth as a large suite, policy divergences were reconciled and pre-existing failures were classified without approving required suite failing. The distributed copies MUST remain identical to the source.
 
-#### Scenario: Distribuição sincronizada
-- **WHEN** a política fonte é alterada
-- **THEN** todas as cópias embarcadas nas skills e no pacote global vigente são idênticas à fonte após a sincronização
+#### Scenario: Synchronized distribution
+- **WHEN** the source policy is changed
+- **THEN** all copies embedded in the skills and the current global package are identical to the source after synchronization.

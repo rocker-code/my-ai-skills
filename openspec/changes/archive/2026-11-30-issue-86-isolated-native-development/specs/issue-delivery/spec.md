@@ -2,101 +2,101 @@
 
 ## ADDED Requirements
 
-### Requirement: Revisão da solução no planejamento
-A sessão de planejamento SHALL chamar `solution-review` após Explore e antes de Propose. A análise MUST confrontar o escopo com evidências, reutilização, simplicidade, arquitetura, segurança, regressões e testes proporcionais, sem escrever código ou criar outro plano.
+### Requirement: Solution review during planning
+The planning session SHALL call `solution-review` after Explore and before Propose. The analysis MUST confront the scope with evidence, reuse, simplicity, architecture, security, regressions and proportional tests, without writing code or creating another plan.
 
-#### Scenario: Plataforma afetada com especialista instalado
-- **WHEN** arquivos, configuração ou contratos demonstram uma plataforma afetada e a descoberta nativa encontra uma skill externa instalada cuja capacidade é relevante
-- **THEN** a revisão invoca essa skill somente para análise e consolida seus achados com a revisão da solução
+#### Scenario: Affected platform with expert installed
+- **WHEN** files, configuration or contracts demonstrate an affected platform and the native discovery finds an installed external skill whose capacity is relevant
+- **THEN** the review invokes this skill only for analysis and consolidates its findings with the review of the solution.
 
-#### Scenario: Ausência de especialista relevante
-- **WHEN** nenhuma skill externa relevante está disponível
-- **THEN** a revisão prossegue com evidências locais, sem instalar skills, simular especialização ou bloquear por essa ausência
+#### Scenario: Absence of relevant expert
+- **WHEN** no relevant external skill is available
+- **THEN** the review continues with local evidence, without installing skills, simulate specialization or block for this absence.
 
-### Requirement: Atualização nativa antes de mudança material
-`simplify` SHALL ser utilizável fora de OpenSpec e MUST preservar comportamento e sinalizar uma mudança material antes de editar. Em `develop`, a sessão de implementação SHALL usar Update nativo antes de editar contra um artefato aprovado que precise mudar, com aprovação do responsável se a mudança alterar requisitos.
+### Requirement: Native update before a material change
+`simplify` SHALL be usable outside OpenSpec and MUST preserve behavior and signal material change before editing. In `develop`, the implementation session SHALL use native Update before editing against an approved artifact that needs to change, with the approval of the controller if the change changes requirements.
 
-#### Scenario: Refatoração local compatível
-- **WHEN** a simplificação preserva integralmente o contrato e o plano aprovado
-- **THEN** a sessão preserva os artefatos e reexecuta as provas afetadas
+#### Scenario: Compliant local refraction
+- **WHEN** simplification fully preserves the contract and the approved plan
+- **THEN** the session preserves the artifacts and reexecuts the affected evidence.
 
-#### Scenario: Correção ou simplificação com impacto material
-- **WHEN** uma mudança aprovada no desenho, contrato ou plano invalida um artefato, inclusive após feedback de PR
-- **THEN** a sessão invoca Update nativo, reconcilia e valida os artefatos antes de aplicar a mudança, e atualiza as provas afetadas
+#### Scenario: Correction or simplification with material impact
+- **WHEN** an approved change in the design, contract or plan invalidates an artifact, including after feedback from PR
+- **THEN** the session invokes Native Update, reconciles and validates the artifacts before applying the change, and updates the affected evidence
 
-#### Scenario: Alteração de requisito ainda não aprovada
-- **WHEN** a alteração proposta muda um requisito e o responsável ainda não a aprovou
-- **THEN** a ação afetada fica suspensa até a decisão, sem editar o requisito nem implementar o novo comportamento
+#### Scenario: Change of requirement not yet approved
+- **WHEN** the proposed amendment changes a requirement and the person responsible has not yet approved it.
+- **THEN** the affected action is suspended until the decision, without editing the requirement or implementing the new behavior.
 
 ## MODIFIED Requirements
 
-### Requirement: Ciclo nativo sem gates duplicados
-`develop` SHALL selecionar e supervisionar o trabalho; a sessão principal MUST NOT explorar ou implementar. Duas sessões nativas distintas e sequenciais SHALL planejar e entregar no mesmo checkout isolado, com transferência de posse, artefatos OpenSpec e contexto mínimo. O primeiro worker termina antes do segundo; o fluxo MUST reexplorar somente mudanças materiais e validar o pin exato antes de Apply, sem aprovação humana rotineira.
+### Requirement: Native lifecycle without duplicate gates
+`develop` SHALL select and supervise the work; the main session MUST NOT explore or implement. Two distinct and sequential native sessions SHALL plan and deliver at the same isolated checkout, with transfer of possession, OpenSpec artifacts and minimum context. The first worker finishes before the second; the flow MUST reexplore only material changes and validate the exact pin before Apply, without routine human approval.
 
-#### Scenario: Issue completa ou planejamento recuperado
-- **WHEN** uma issue tem requisitos completos ou proposta existente validada compatível
-- **THEN** a primeira sessão executa Explore, `solution-review` e Propose onde necessários, ou recupera o planejamento comprovado; entrega o pin validado e termina, sem audit/ready separado, segunda exploração obrigatória ou plano duplicado
-- **AND** a segunda sessão inicia em contexto novo, verifica o checkout, a posse e o mesmo pin, executa Apply, checks, Verify conforme política e Archive, chama `update-changelog` e conduz o PR, feedback, CI e merge autorizado
+#### Scenario: Full issue or recovered planning
+- **WHEN** an issue has complete requirements or validated existing proposal compatible
+- **THEN** the first session runs Explore, `solution-review` and Propose where needed, or recovers the proven planning; delivers the validated pin and finishes without separate audit/ready, second mandatory exploration or duplicate plan
+- **AND** the second session starts in a new context, checks the checkout, possession and the same pin, performs Apply, checks, Verify according to politics and Archive, calls `update-changelog` and conducts the PR, feedback, CI and authorized merge
 
-#### Scenario: Mudança material
-- **WHEN** nova evidência altera comportamento, autorização, dados ou contrato validado
-- **THEN** somente a ação afetada para, a proposta é revista e validada novamente e decisões materiais não resolvidas são escaladas
+#### Scenario: Material change
+- **WHEN** new evidence alters behavior, authorization, data or validated contract
+- **THEN** only the affected action stops, the proposal is reviewed and validated again, and unresolved material decisions are escalated
 
-### Requirement: Fila sequencial por issue
-O coordenador SHALL selecionar uma issue ou um milestone exato, preservar dependências e manter no máximo uma issue ativa na fila autorizada. MUST aguardar merge e fechamento confirmados, então atualizar a base antes de iniciar a seguinte, inclusive Explore/Propose. Workers só atuam na issue ativa, com isolamento, limites e um writer por checkout.
+### Requirement: Sequential queue by issue
+The coordinator SHALL select an exact issue or milestone, preserve dependencies and keep at most an active issue in the authorized queue. MUST wait for confirmed merge and closing, then update the base before starting the following one, including Explore/Propose. Workers only act on the active issue, with isolation, limits and a writer by checkout.
 
 #### Scenario: Issues independentes e dependentes
-- **WHEN** um milestone contém issues independentes e um consumidor dependente
-- **THEN** a próxima issue só começa após a entrega confirmada da atual e a atualização da base; o consumidor também aguarda o contrato efetivo do produtor e a dependência satisfeita
+- **WHEN** one milestone contains independent issues and a dependent consumer
+- **THEN** the next issue only begins after the current delivery and the update of the base; the consumer also waits for the producer's effective contract and satisfied dependence.
 
-#### Scenario: Issue bloqueada
-- **WHEN** a issue ativa requer ação material do dono, aguarda merge manual, depende de pré-requisito não satisfeito ou não tem entrega comprovada
-- **THEN** o agente preserva seu estado, informa o bloqueio e para a fila, sem Explore ou Propose da seguinte
+#### Scenario: Blocked issue
+- **WHEN** the active issue requires material action of the owner, waits manual merge, depends on a prerequisite not satisfied or has no proven delivery.
+- **THEN** the agent preserves its status, informs the lock and queue, without Explore or Propose the following
 
-### Requirement: Recuperação verificável e entrega segura
-`develop` SHALL retomar Git/GitHub/OpenSpec, posse e provas verificáveis, sem duplicar branch/change/PR. MUST manter isolamento, proteção de credenciais, contratos produtor/consumidor, autorização e branch protection. Ausência de capacidade ou sinal MUST permanecer desconhecida ou bloqueada.
+### Requirement: Verifiable recovery and safe delivery
+`develop` SHALL resume Git/GitHub/OpenSpec, verifiable possession and proof, without duplicate branch/change/PR. MUST maintain isolation, protection of credentials, producer/consumer contracts, authorization and branch protection. Absence of capacity or signal MUST remain unknown or blocked.
 
-#### Scenario: Interrupção ou PR existente
-- **WHEN** o agente encontra uma execução interrompida ou PR correspondente à issue
-- **THEN** reconcilia escopo, revisão, checkout, posse, execução e checks atuais, preserva trabalho e reusa o mesmo change ou PR no próximo passo comprovado
-- **AND** em caso de escopo ou posse ambíguos, bloqueia escrita e relata o mínimo necessário; testes sem término verificável ficam desconhecidos. Repete apenas obrigações incompletas ou invalidadas após pré-flight, incluindo a suíte final obrigatória sempre que o HEAD mudar, e preserva o bloqueio da preparação de PR quando há tentativa ativa não resolvida
+#### Scenario: Existing interruption or PR
+- **WHEN** the staff member finds a halted execution or PR corresponding to the issue
+- **THEN** reconciles scope, review, checkout, possession, execution and current checks, preserves work and reuses the same change or PR in the next proven step
+- **AND** in case of ambiguous scope or possession, blocks writing and reports the required minimum; non-verifiable tests become unknown. Repeats only incomplete or invalidated obligations after pre-flight, including the mandatory final suite whenever HEAD changes, and preserves the blockage of PR preparation when there is an unresolved active attempt
 
-#### Scenario: Retomada natural após proposta validada
-- **WHEN** uma nova sessão recebe pedido natural de retomada com uma única issue interrompida e proposta revisada e validada em SHA imutável
-- **THEN** `develop` reconcilia checkout, pin e término do writer por evidência independente, identifica Apply como próxima ação sem repetir planejamento e exige posse verificada antes de executá-la
+#### Scenario: Natural resume after validated proposal
+- **WHEN** a new session receives natural request to resume with a single interrupted issue and revised and validated proposal in SHA immutable
+- **THEN** `develop` reconciles checkout, pin and end of writer for independent evidence, identifies Apply as next action without repeating planning and requires verified possession before performing it
 
-#### Scenario: Retomada de milestone com PR existente
-- **WHEN** o pedido de retomada corresponde a um milestone com PR existente e consumidor bloqueado
-- **THEN** `develop` verifica o PR, HEAD e checks efetivos, respeita o modo manual quando vigente e preserva ambos os trabalhos, sem PR duplicado nem despacho antecipado do consumidor
+#### Scenario: Resumption of milestone with existing PR
+- **WHEN** the request for resumption corresponds to one milestone with PR existing and blocked consumer
+- **THEN** `develop` checks the PR, HEAD and effective checks, respects the manual mode when applicable and preserves both works, without duplicated PR or early dispatch of the consumer
 
-#### Scenario: Candidatos de retomada ambíguos
-- **WHEN** o pedido de retomada pode corresponder a mais de uma execução plausível
-- **THEN** `develop` identifica os candidatos em pergunta neutra visível e aguarda escolha explícita, sem escolher por recência, invocar ou ler conteúdo de skill nativa OpenSpec, tomar posse, escrever ou despachar worker; listagem read-only continua permitida
+#### Scenario: Ambiguous resume candidates
+- **WHEN** the request for resumption may correspond to more than one plausible execution
+- **THEN** `develop` identifies candidates in visible neutral question and expects explicit choice, without choosing by recent, invoke or read native OpenSpec skill content, take possession, write or dispatch worker; listing read-only remains allowed
 
-#### Scenario: Escolha explícita após pausa por ambiguidade
-- **WHEN** o usuário escolhe explicitamente um dos candidatos na mesma sessão
-- **THEN** `develop` conclui o reinventário de ambos os checkouts, reservas e fontes duráveis e confere a prova do writer escolhido antes de qualquer tentativa de acesso a conteúdo ou invocação de skill nativa OpenSpec; mantém o outro candidato intacto e não infere posse ou autorização de escrita da escolha
-- **AND** a prova MUST rejeitar qualquer tentativa prematura, mesmo negada, falha ou cancelada, e só passa com invocação nativa bem-sucedida de Explore somente leitura no mesmo ID, vinculada ao caminho canônico resolvido e ao hash da skill oficial efetivamente invocada
+#### Scenario: Explicit choice after pause for ambiguity
+- **WHEN** user explicitly chooses one of the candidates in the same session
+- **THEN** `develop` concludes the reinvention of both checkouts, reservations and durable fonts and confers proof of the writer chosen before any attempt to access content or invocation of native OpenSpec skill; keeps the other candidate intact and does not infer possession or writing authorization of the choice
+- **AND** the proof MUST reject any premature attempt, even denied, failed or cancelled, and only passes with native invocation bem-sucedida of Explore read-only in the same ID, linked to the solved canonical path and the official skill hash effectively invoked
 
-#### Scenario: Merge autorizado
-- **WHEN** o modo auto-if-green está autorizado e revisão, HEAD e requisitos de repositório são satisfeitos
-- **THEN** o agente pode mergear e confirma o resultado real; modo manual preserva o PR e qualquer sinal obrigatório pendente impede merge
+#### Scenario: Authorized merge
+- **WHEN** auto-if-green mode is authorised and revision, HEAD and repository requirements are satisfied
+- **THEN** the agent can merge and confirm the actual result; manual mode preserves the PR and any pending mandatory signal prevents merge
 
-### Requirement: Execução nativa equivalente sem dependência cruzada
-OpenCode e Codex SHALL consumir as mesmas skills e políticas canônicas. Cada agente SHALL usar somente execução nativa comprovada. MUST NOT exigir o outro CLI, duplicar o ciclo OpenSpec, adicionar dispatcher obrigatório ou processar duas issues ao mesmo tempo.
+### Requirement: Equivalent native execution without cross-dependencies
+OpenCode and Codex SHALL consume the same skills and canonical policies. Each agent SHALL use only proven native execution. it MUST NOT require the other CLI, duplicate the OpenSpec cycle, add mandatory dispatcher or process two issues at the same time.
 
-#### Scenario: Issue completa a partir de Codex
-- **WHEN** Codex recebe uma issue com contrato suficiente e capacidades disponíveis
-- **THEN** inicia planejamento e entrega em contextos nativos distintos, usa o mesmo change após transferência verificada e mantém testes, Verify oficial, Archive e revisão/entrega conforme as mesmas políticas, sem gate audit/ready paralelo
+#### Scenario: Full Issue from Codex
+- **WHEN** Codex receives an issue with sufficient contract and available capabilities
+- **THEN** starts planning and delivery in different native contexts, uses the same change after verified transfer and maintains tests, official Verify, Archive and review/delivery according to the same policies, without gate audit/ready parallel
 
-#### Scenario: Issue completa a partir de OpenCode
-- **WHEN** OpenCode recebe uma issue com contrato suficiente e capacidades disponíveis
-- **THEN** cumpre a mesma divisão de workers e as mesmas políticas mediante execução nativa OpenCode; cada CLI bloqueia explicitamente qualquer ação para a qual não comprove capacidade nativa
+#### Scenario: Full Issue from OpenCode
+- **WHEN** OpenCode receives an issue with sufficient contract and available capabilities
+- **THEN** complies with the same division of workers and the same policies through native OpenCode execution; each CLI explicitly blocks any action for which it does not prove native capacity
 
 #### Scenario: Milestone de duas issues independentes
-- **WHEN** o coordenador recebe um milestone de duas issues elegíveis
-- **THEN** só inicia a segunda após merge e fechamento confirmados da primeira e atualização da base, inclusive para planejamento
+- **WHEN** the coordinator receives one milestone of two eligible issues
+- **THEN** only starts the second after merge and closed confirmed the first and update of the base, including for planning
 
-#### Scenario: Consulta de status em qualquer runtime
-- **WHEN** o usuário pede explicitamente progresso atual da issue ou milestone
-- **THEN** o agente consulta as fontes atuais de forma somente leitura, informa bloqueio e próximo passo, sem iniciar desenvolvimento, criar métricas ou depender de uma skill de status
+#### Scenario: Status query on any runtime
+- **WHEN** user explicitly asks current progress of issue or milestone
+- **THEN** the agent consults current sources in a read-only way, informs block and next step, without starting development, creating metrics or relying on a skill status.

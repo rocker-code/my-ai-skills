@@ -2,63 +2,63 @@
 
 ## MODIFIED Requirements
 
-### Requirement: Armazenamento acessível entre sessões
-Registros e artefatos SHALL ser armazenados fora da árvore de trabalho, em `<git-common-dir>/ai-workflow/evidence/<evidence_id>/`, de modo que qualquer worktree ou sessão do mesmo clone os encontre pelo `evidence_id`; um caminho absoluto de outro ambiente MUST NOT ser a única referência.
+### Requirement: Storage accessible across sessions
+Records and artifacts SHALL be stored outside the working tree, in `<git-common-dir>/ai-workflow/evidence/<evidence_id>/`, so that any worktree or session of the same clone finds them by `evidence_id`; an absolute path from another environment MUST NOT be the only reference.
 
-#### Scenario: Outra worktree verifica a prova (T1)
-- **WHEN** Apply registra a prova numa worktree e a entrega em `develop` ou o revisor independente verifica o mesmo `evidence_id` em outra worktree do mesmo clone com código idêntico
-- **THEN** a verificação retorna `verified` sem reexecutar o teste
+#### Scenario: Another worktree checks the proof (T1)
+- **WHEN** Apply records the proof in a worktree and the delivery in `develop` or the independent reviewer checks the same `evidence_id` in another worktree of the same clone with identical code
+- **THEN** the check returns `verified` without rerunning the test
 
-### Requirement: Precedência dos gates do repositório
-Gates obrigatórios SHALL ser tipados `local` ou `hosted`. O gate local exige registro local `verified`/`passed` no HEAD e fingerprint finais. O hosted exige candidato limpo no SHA exato, execução confirmada na origem e vínculo da obrigação ao check obrigatório definido pela política efetiva do ramo-base. Projeção pública e manifesto importado MUST NOT definir esse vínculo. Resultado hosted nunca satisfaz gate local; `unaffected` não aprova gate.
+### Requirement: Precedence of repository gates
+Required gates SHALL be typed as `local` or `hosted`. A local gate requires a local record that is `verified` and `passed` at the final HEAD and fingerprint. A hosted gate requires a clean candidate at the exact SHA, confirmation of the run at its source, and a link between the obligation and the required check defined by the effective base branch policy. The public projection and the imported manifest MUST NOT establish that link. A hosted result never satisfies a local gate. An `unaffected` classification does not pass a gate.
 
-#### Scenario: CI antigo para gate local (AC5)
-- **WHEN** existe apenas um resultado hospedado aprovado e a obrigação é um gate `local` obrigatório
-- **THEN** a verificação retorna `not_applicable` para essa obrigação e ela permanece pendente
+#### Scenario: CI old for local gate (AC5)
+- **WHEN** there is only one approved hosted result and the obligation is a mandatory `local` gate
+- **THEN** the check returns `not_applicable` for this obligation and it remains pending
 
-#### Scenario: CI do candidato exato para gate hospedado
-- **WHEN** a obrigação é um gate `hosted`, a política efetiva do ramo-base a vincula a um workflow/check obrigatório e a API confirma que o job/check desse run passou no SHA do candidato limpo
-- **THEN** a verificação retorna `verified` para essa obrigação
+#### Scenario: CI of the exact candidate for gate hosted
+- **WHEN** the obligation is a gate `hosted`, the effective policy of ramo-base binds it to a workflow/check mandatory and API confirms that the job/check of this run passed the SHA of the clean candidate
+- **THEN** the check returns `verified` for this obligation
 
-#### Scenario: Run não relacionado no mesmo SHA
-- **WHEN** um manifesto importado atribui a obrigação a um run bem-sucedido no SHA correto, mas o workflow/check do run não é o mapeado pela política efetiva do ramo-base
-- **THEN** a execução pode estar confirmada, mas a obrigação permanece pendente; o manifesto não cria nem altera o vínculo do gate
+#### Scenario: Run not related in the same SHA
+- **WHEN** an imported manifest assigns the obligation to a run bem-sucedido in the correct SHA, but the run workflow/check is not the one mapped by the ramo-base effective policy
+- **THEN** the execution may be confirmed, but the obligation remains pending; the manifest does not create or alter the bond of the gate
 
-#### Scenario: Execução hospedada confirmada sem vínculo à obrigação
-- **WHEN** a execução hosted publicada é confirmada pela API mas não há política/mapeamento confiável ou job/check específico confirmado que a associe ao gate
-- **THEN** a execução é `verified`, mas a obrigação permanece pendente
+#### Scenario: Hosted execution confirmed without obligation
+- **WHEN** the published hosted execution is confirmed by API but there is no reliable policy/mapping or specific job/check confirmed that it associates with the gate.
+- **THEN** the execution is `verified`, but the obligation remains pending
 
-#### Scenario: Resultado hospedado não confirmável
-- **WHEN** apenas metadados de um resultado hospedado estão disponíveis e sua origem/status não podem ser conferidos
-- **THEN** o estado permanece `metadata_only` e o gate `hosted` continua pendente
+#### Scenario: Hosted result not confirmed
+- **WHEN** only metadata of a hosted result are available and its origin/status cannot be checked
+- **THEN** the state remains `metadata_only` and the gate `hosted` remains pending
 
-#### Scenario: CI de outro SHA para gate hospedado
-- **WHEN** a obrigação é um gate `hosted` e o registro hospedado tem `head` diferente do candidato
-- **THEN** a verificação retorna `stale` e a obrigação permanece pendente
+#### Scenario: CI from another SHA to gate hosted
+- **WHEN** the obligation is a gate `hosted` and the hosted record has `head` different from the candidate
+- **THEN** check returns `stale` and obligation remains pending
 
-#### Scenario: Gate obrigatório após mudança fora do escopo
-- **WHEN** um gate obrigatório foi registrado e o candidato altera um caminho fora dos caminhos relevantes declarados
-- **THEN** a obrigação continua exigindo nova execução
+#### Scenario: Mandatory Gate after change out of scope
+- **WHEN** a mandatory gate was registered and the candidate changes a path outside the relevant paths declared
+- **THEN** the obligation continues to require further execution
 
-#### Scenario: Archive e prepare-pr alteram HEAD após uma suíte anterior
-- **WHEN** archive/sync ou alterações da preparação do PR em `develop` são commitados após um teste anterior, mesmo sem mudança do código de produção
-- **THEN** o gate local final anterior é `stale`; a entrega em `develop` SHALL executar, registrar e verificar novamente a suíte final no HEAD limpo após o último commit, antes de enviar o candidato e abrir ou atualizar o PR; o revisor independente confirma a mesma revisão antes de aprovar
+#### Scenario: Archive and prepare-pr change HEAD after a previous suite
+- **WHEN** Archive/sync or PR preparation changes in `develop` are committed after a previous test, even without change of production code
+- **THEN** the previous final local gate is `stale`; the delivery on `develop` SHALL perform, register and recheck the final suite in HEAD clean after the last commit, before sending the candidate and open or update the PR; the independent reviewer confirms the same review before approving
 
 #### Scenario: Commit posterior ao gate final
-- **WHEN** qualquer commit muda HEAD depois da suíte final, inclusive correção de PR ou alteração de template/artefato OpenSpec
-- **THEN** o gate final não é reutilizado e SHALL ser reexecutado e registrado no novo HEAD; o `evidence_id` fica fora do commit para evitar ciclo
+- **WHEN** any commit changes HEAD after the final suite, including PR correction or OpenSpec template/artefact change
+- **THEN** the final gate is not reused and SHALL be re-executed and registered in the new HEAD; the `evidence_id` is outside the commit to avoid cycle
 
-### Requirement: Handoff de prova no workflow
-Apply SHALL encerrar com os `evidence_id` na matriz e no handoff. A entrega em `develop` e, quando exigido, o revisor independente SHALL verificar cada registro no candidato e relatar estado e resultado por obrigação. A entrega SHALL recuperar ou reexecutar prova não verificada e confirmar a suíte obrigatória no HEAD final limpo antes do push e da abertura ou atualização do PR. Qualquer mudança de HEAD exige reexecução do gate final.
+### Requirement: Evidence handoff in the workflow
+Apply SHALL finish with the `evidence_id` values in the matrix and handoff. The `develop` delivery session and, when required, the independent reviewer SHALL verify each record against the candidate and report its state and result per obligation. Delivery SHALL recover or rerun unverified evidence and confirm the required suite at the clean final HEAD before pushing or opening or updating the PR. Any HEAD change requires the final gate to run again.
 
-#### Scenario: prepare-pr com prova reaproveitável
-- **WHEN** as provas reaproveitáveis do handoff estão `verified` para o candidato e o gate final obrigatório foi executado e verificado no próprio HEAD
-- **THEN** a entrega em `develop` reaproveita essas provas sem repetir rodadas válidas e a seção Validation do PR traz uma linha por obrigação no formato `PASS|FAIL|NOT RUN: <obrigação> — evidence:<id> (<estado>)`
+#### Scenario: prepare-pr with re-useable proof
+- **WHEN** the reuseable handoff tests are `verified` for the candidate and the mandatory end gate was executed and verified in the HEAD
+- **THEN** the `develop` delivery reuses these tests without repeating valid rounds and the PR validation section brings a line by obligation in the format `PASS|FAIL|NOT RUN: <obrigação> — evidence:<id> (<estado>)`
 
-#### Scenario: prepare-pr com prova inacessível
-- **WHEN** um registro do handoff não é encontrado nem importável
-- **THEN** a entrega e o revisor reportam a obrigação como não verificada e o escopo de recuperação; falta de prova obrigatória impede aprovação
+#### Scenario: prepare-pr with inaccessible proof
+- **WHEN** a handoff record is not found or importable
+- **THEN** the delivery and the reviewer report the obligation as not verified and the scope of recovery; lack of mandatory proof prevents approval
 
-#### Scenario: Recuperação seletiva sem enfraquecer gates
-- **WHEN** a prova está `stale/affected`, `incomplete`, `ambiguous`, `not_applicable` ou local `metadata_only`
-- **THEN** a entrega recupera/importa pacote quando aplicável ou reexecuta a obrigação afetada; o gate final após mudança do HEAD é sempre reexecutado e hosted confirmado exige vínculo verificável à obrigação. O revisor confere o vínculo e o resultado no candidato, sem alterar provas nem dispensar gates
+#### Scenario: Selective recovery without weakening gates
+- **WHEN** the test is `stale/affected`, `incomplete`, `ambiguous`, `not_applicable` or local `metadata_only`
+- **THEN** the delivery recovers/imports package when applicable or reexecuts the affected obligation; the final gate after change of the HEAD is always re-executed and hosted confirmed requires verifiable bond to the obligation. The reviewer confers the bond and the result on the candidate, without changing evidence or dispensing gates.

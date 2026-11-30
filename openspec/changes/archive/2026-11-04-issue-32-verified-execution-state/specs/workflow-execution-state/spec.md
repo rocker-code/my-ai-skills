@@ -2,185 +2,185 @@
 
 ## Purpose
 
-Garante que o acompanhamento do workflow relate apenas o estado de execução confirmado no runtime, correlacione cada etapa/worker com a execução observada e mantenha progresso, esperas e resultados desconhecidos separados por issue.
+Ensures that the workflow monitoring only reports the confirmed execution status in runtime, correlate each step/worker with the observed execution and maintain progress, waits and unknown results separated by issue.
 
 ## ADDED Requirements
 
-### Requirement: Correlação de execução
-O registro de eventos SHALL permitir associar run, issue, etapa e worker a um identificador de execução tipado (`worker`, `process`, `job`, `test_run`, `ci_run`) em eventos de despacho, observação e término de etapa. O identificador MUST ser um identificador seguro, sem espaços nem caracteres de consulta.
+### Requirement: Execution correlation
+The registration of events SHALL allow the association of run, issue, step and worker with a typed execution identifier (`worker`, `process`, `job`, `test_run`, `ci_run`) in dispatch, observation and step ending events. The identifier MUST be a safe identifier without spaces or query characters.
 
-#### Scenario: Observação vinculada à etapa e ao worker
-- **WHEN** o orquestrador registra uma observação com etapa `tests`, worker `worker-1`, tipo `test_run` e identificador `junit-42`
-- **THEN** o registro da issue contém essa correlação e o relatório a exibe junto da etapa e do worker
+#### Scenario: Observation linked to the stage and to the worker
+- **WHEN** the orchestrator records an observation with step `tests`, worker `worker-1`, type `test_run` and identifier `junit-42`
+- **THEN** the record of the issue contains this correlation and the report shows it next to the stage and the worker
 
-#### Scenario: Identificador inseguro é recusado
-- **WHEN** um evento informa identificador de execução com espaço, `?`, `=` ou `&`
-- **THEN** o comando falha com erro de validação e o registro não é alterado
+#### Scenario: Unsecured identifier is refused
+- **WHEN** an event informs execution identifier with space, `?`, `=` or `&`
+- **THEN** the command fails with validation error and the record is not changed
 
-### Requirement: Fechamento preserva identidade da execução
-Uma abertura com execução tipada SHALL ser fechada somente por `stage-end` com a mesma dupla `(kind, id)` e o mesmo par etapa/worker. Um término sem execução SHALL fechar somente abertura sem execução, preservando o emparelhamento legado. Execuções tipadas do mesmo par MUST ter IDs distintos durante todo o run, inclusive após fechamento. Término divergente e abertura que reutilize um ID MUST falhar sem alterar o registro.
+### Requirement: Closure preserves execution identity
+An opening with typed execution SHALL be closed only by `stage-end` with the same pair `(kind, id)` and the same step/worker pair. An end without execution SHALL be closed only without execution, preserving the legacy pairing. Typed executions of the same pair MUST have distinct IDs throughout the run, including after closing. Disparate termination and opening that reuses a ID MUST fail without changing the record.
 
-#### Scenario: Término de outra execução recusado
-- **WHEN** a etapa/worker abre a execução A e recebe `stage-end` com execução B ou sem identificador
-- **THEN** o comando falha sem alterar o registro nem fechar A
+#### Scenario: Termination of another rejected execution
+- **WHEN** the step/worker opens execution A and receives `stage-end` with execution B or without identifier
+- **THEN** command fails without changing log or closing A
 
-#### Scenario: ID de execução não é reutilizado
-- **WHEN** o mesmo par etapa/worker tenta iniciar outra execução com o mesmo `(kind, id)` no mesmo run
-- **THEN** o comando recusa a nova abertura sem alterar o registro
+#### Scenario: ID of execution is not reused
+- **WHEN** the same step/worker pair tries to start another execution with the same `(kind, id)` in the same run
+- **THEN** command refuses new opening without changing record
 
-### Requirement: Fonte e horário da observação
-Toda observação SHALL registrar estado (`running`, `completed`, `failed`, `interrupted`, `unknown`), fonte, horário observado e horário de gravação. Um horário informado MUST ser ISO-8601 com fuso (`Z` ou offset), normalizado para UTC, não posterior ao horário de gravação além de uma tolerância curta e não anterior ao início do run; caso contrário o comando MUST falhar.
+### Requirement: Source and time of observation
+Every observation SHALL record status (`running`, `completed`, `failed`, `interrupted`, `unknown`, source, observed time and recording time. An informed time MUST be ISO-8601 with spindle (`Z` or offset), standardised to UTC, not later than the recording time and not earlier than the start of the run; otherwise the command MUST fail.
 
-#### Scenario: Horário informado por callback
-- **WHEN** um callback de término informa conclusão às 10:20 e o orquestrador grava às 10:25 com esse horário
-- **THEN** a observação guarda 10:20 como horário observado e 10:25 como horário de gravação, e as métricas usam 10:20
+#### Scenario: Schedule informed by callback
+- **WHEN** an end callback informs conclusion to 10:20 and the orchestrator records to 10:25 with this time
+- **THEN** the observation keeps 10:20 as observed time and 10:25 as recording time, and the metrics use 10:20
 
-#### Scenario: Horário futuro ou anterior ao run
-- **WHEN** o horário informado é futuro ou anterior ao início do run
-- **THEN** o comando falha sem alterar o registro
+#### Scenario: Future or previous runtime
+- **WHEN** the time reported is future or before the start of the run
+- **THEN** command fails without changing log
 
-#### Scenario: Término anterior ao despacho
-- **WHEN** a observação ou o término informado para um worker precede o despacho correspondente
-- **THEN** o comando falha sem alterar o registro
+#### Scenario: Termination prior to dispatch
+- **WHEN** the observation or termination informed for a worker precedes the corresponding order
+- **THEN** command fails without changing log
 
-### Requirement: Sinais insuficientes não confirmam estado
-As fontes SHALL ser classificadas como confirmatórias (evento de término do runtime, consulta suportada do runtime, API de CI, código de saída de processo, relatório de teste) ou insuficientes (prosa do agente, container ligado). Uma fonte insuficiente MUST NOT, isoladamente, tornar uma etapa ativa ou concluída no estado verificado.
+### Requirement: Insufficient signals do not confirm state
+Sources SHALL be classified as confirmatory (a runtime termination event, a supported runtime query, a CI API, a process exit code, or a test report) or insufficient (agent prose or a running container). An insufficient source MUST NOT by itself mark a stage as active or complete in verified state.
 
-#### Scenario: Prosa do agente afirma que a suíte roda
-- **WHEN** a única observação após o início da etapa é `running` com fonte prosa do agente ou container ligado
-- **THEN** o estado verificado da etapa é não confirmado e o resumo mostra o sinal como insuficiente
+#### Scenario: Agent Prose claims the suite rotates
+- **WHEN** the only observation after the start of the step is `running` with prose agent source or container connected
+- **THEN** the state of the stage is not confirmed and the abstract shows the signal as insufficient.
 
-### Requirement: Despacho assíncrono preserva causalidade
-Um despacho assíncrono SHALL abrir a etapa do worker no horário do despacho e MUST NOT ser tratado como conclusão. A duração da etapa do worker SHALL ir do despacho até o término confirmado do próprio worker, independentemente do retorno imediato da chamada de despacho.
+### Requirement: Asynchronous dispatch preserves causality
+An asynchronous order SHALL open the worker's stage at the time of dispatch and MUST NOT be treated as a conclusion. The duration of the worker's stage SHALL go from the dispatch to the confirmed termination of the worker himself, regardless of the immediate return of the dispatch call.
 
-#### Scenario: Worker retorna imediatamente e conclui depois
-- **WHEN** o worker é despachado às 10:00, a chamada retorna às 10:00:02 e o callback de término confirma conclusão às 10:30
-- **THEN** a etapa do worker registra 30 minutos de trabalho, o despacho e a conclusão ficam ligados ao mesmo identificador de execução, e nenhuma duração de 2 segundos é reportada como trabalho do worker
+#### Scenario: Worker returns immediately and concludes later
+- **WHEN** the worker is dispatched to 10:00, the call returns to 10:00:02 and the callback of termination confirms conclusion to 10:30
+- **THEN** the worker stage records 30 minutes of work, the dispatch and the completion are linked to the same execution identifier, and no duration of 2 seconds is reported as work of the worker.
 
-### Requirement: Execução encerrada ou desconhecida é reconciliada
-Quando uma observação confirmatória correlacionada a uma incarnação de etapa indicar `completed`, `failed`, `interrupted` ou `unknown`, uma etapa ainda aberta SHALL aparecer como pendente de reconciliação, nunca como ativa. Uma observação posterior `running` da mesma incarnação MUST NOT reativá-la sem nova abertura. Etapas sem observação correlacionada SHALL manter a medição legada até o fechamento ou relatório, marcadas como sem observação.
+### Requirement: Terminated or unknown executions are reconciled
+When a confirmatory observation correlated to a stage incarnation indicates `completed`, `failed`, `interrupted` or `unknown`, a stage still open SHALL appear as a pending of reconciliation, never as active. A later observation `running` of the same incarnation MUST NOT reactivate it without a new opening. Steps without correlated observation SHALL maintain the legged measurement until closing or reporting, marked as unobserved.
 
-#### Scenario: Processo some sem relatório
-- **WHEN** uma etapa aberta recebe observação confirmatória `unknown` ou `interrupted` às 10:10 e o relatório é gerado às 11:00
-- **THEN** o trabalho registrado da etapa termina às 10:10, o estado verificado é desconhecido/interrompido e o resumo indica reconciliação pendente
+#### Scenario: Case disappears without report
+- **WHEN** an open step receives confirmatory observation `unknown` or `interrupted` at 10:10 and the report is generated at 11:00
+- **THEN** the registered work of the stage ends at 10:10, the state verified is unknown/interrupted and the summary indicates pending reconciliation.
 
-#### Scenario: Processo encerrado antes de novo anúncio
-- **WHEN** a observação confirmatória mais recente é `completed` mas a etapa ainda não foi encerrada
-- **THEN** o estado verificado não é `working` e o bloqueio exibido é reconciliação pendente
+#### Scenario: Case closed before further notice
+- **WHEN** the most recent confirmatory observation is `completed` but the step has not yet been completed.
+- **THEN** the verified state is not `working` and the displayed lock is pending reconciliation
 
-### Requirement: Trabalho termina no horário terminal observado
-O trabalho de intervalo aberto ou fechado SHALL terminar na primeira observação terminal confirmatória correlacionada, ou antes se a etapa fechar primeiro. Seu fim efetivo SHALL ser o menor entre observação terminal, `stage-end` (se fechado) e horário do relatório (se aberto). A sobreposição de esperas usada para descontar trabalho SHALL respeitar esse fim. `elapsed_seconds` de etapa fechada SHALL continuar medindo o tempo de parede até o fechamento administrativo.
+### Requirement: Work ends at the observed termination time
+The open or closed interval work SHALL end in the first correlated confirmatory terminal observation, or rather if the step closes first. Its effective end SHALL be the smallest between terminal observation, `stage-end` (if closed) and report time (if open). The overlap of waits used to discount work SHALL respect this end. `elapsed_seconds` of closed step SHALL continue to measure the wall time until the administrative closure.
 
-#### Scenario: Fechamento tardio após callback terminal
-- **WHEN** a etapa inicia às 10:00, recebe callback confirmatório `completed` às 10:30 e `stage-end` é registrado às 10:40
-- **THEN** o trabalho da etapa é 30 minutos, inclusive após seu fechamento; `elapsed_seconds` pode mostrar 40 minutos de parede, e uma espera posterior a 10:30 não reduz o trabalho já encerrado
+#### Scenario: Late closing after terminal callback
+- **WHEN** the step begins at 10:00, receives confirmatory callback `completed` at 10:30 and `stage-end` is registered at 10:40
+- **THEN** the work of the stage is 30 minutes, including after its closure; `elapsed_seconds` can show 40 minutes of wall, and a wait after 10:30 does not reduce the already closed work
 
-### Requirement: Observações pertencem à incarnação da execução
-Cada abertura de etapa/worker SHALL ser uma incarnação distinta. Observação tipada SHALL confirmar somente a incarnação da mesma etapa, worker, tipo e ID; ausência de ID MUST NOT atuar como curinga para abertura tipada. Callback atrasado de outra execução MUST NOT alterar estado, duração, evidência incompleta, `last_confirmed`, `verified_at` ou próximo passo da incarnação atual, mesmo se chegar após seu início; MAY atualizar apenas a incarnação anterior identificável.
+### Requirement: Observations belong to the execution instance
+Each step/worker opening SHALL be a distinct incarnation. Typed observation SHALL confirm only the incarnation of the same step, worker, type and ID; absence of ID MUST NOT act as a joker for tipped opening. Late callback of another execution MUST NOT change state, duration, incomplete evidence, `last_confirmed`, `verified_at` or next step of the current incarnation, even if it arrives after its beginning; MAY update only the identifiable anterior incarnation.
 
-#### Scenario: Callback de A chega após abertura de B no mesmo par
-- **WHEN** A e B usam a mesma etapa/worker com IDs distintos, A abre às 10:00 e fecha às 10:40, B inicia às 10:45 e um callback de A observado às 10:30 é gravado às 10:50
-- **THEN** a observação é atribuída somente a A; B mantém seu estado sem observação, sua duração, próximo passo e campos de última confirmação sem dados de A
+#### Scenario: A Callback arrives after opening B in the same pair
+- **WHEN** A and B use the same step/worker with different IDs, A opens to 10:00 and closes to 10:40, B starts to 10:45 and a callback of A observed to 10:30 is recorded to 10:50
+- **THEN** the observation is attributed only to A; B keeps its state without observation, its duration, next step and last confirmation fields without data from A.
 
-#### Scenario: Observação sem ID não confirma execução tipada
-- **WHEN** B está aberto com ID tipado e chega uma observação sem ID ou com ID não correspondente à execução de B
-- **THEN** B permanece sem confirmação, mesmo que a etapa e o worker coincidam
+#### Scenario: Observation without ID does not confirm typed execution
+- **WHEN** B is open with ID typed and an observation arrives without ID or with ID not corresponding to the execution of B
+- **THEN** B remains unconfirmed, even if the step and the worker coincide
 
-### Requirement: Observação sem execução exige janela inequívoca
-Uma observação sem execução SHALL confirmar somente uma abertura sem execução da mesma etapa/worker cujo horário observado esteja entre a abertura e seu fechamento, sem ultrapassar a próxima abertura do par. Se não houver correspondência inequívoca, a observação SHALL permanecer histórica, sem alterar o estado ou a duração de nenhuma incarnação. Registros legados sem observações SHALL manter o emparelhamento e as métricas anteriores.
+### Requirement: Observations without an execution require an unambiguous window
+An observation without an execution ID SHALL confirm only an opening without an execution ID for the same stage and worker. Its observed time must fall between that opening and its closure, before the next opening of the same pair. If there is no unambiguous match, the observation SHALL remain historical and leave the state and duration of every execution instance intact. Legacy records without observations SHALL retain the previous pairing and metrics.
 
-#### Scenario: Horário efetivo não identifica uma única abertura sem ID
-- **WHEN** uma observação sem execução cai fora da janela de qualquer abertura sem execução ou em janela ambígua
-- **THEN** nenhuma incarnação recebe confirmação, e o evento permanece no histórico
+#### Scenario: Effective time does not identify a single opening without ID
+- **WHEN** an observation without an execution ID falls outside every opening window without an execution ID, or falls in an ambiguous window
+- **THEN** no incarnation receives confirmation, and the event remains in history
 
-### Requirement: Classificação de esperas
-O registro SHALL aceitar os motivos de espera `owner_input`, `dependency`, `ci`, `tests`, `review`, `environment`, `runtime_capacity`, `external` e `other`. Tempo em espera MUST ser excluído do trabalho da etapa e somado ao motivo correspondente; ao terminar a espera a etapa volta ao estado observado anterior, ou permanece sem confirmação quando não houver observação confirmatória.
+### Requirement: Wait classification
+The record SHALL accept the waiting reasons `owner_input`, `dependency`, `ci`, `tests`, `review`, `environment`, `runtime_capacity`, `external` and `other`. Time waiting MUST be excluded from the work of the stage and added to the corresponding reason; when the waiting step returns to the previous observed state, or remains unconfirmed when there is no confirmatory observation.
 
-#### Scenario: Usuário responde decisão após espera
-- **WHEN** uma etapa com execução confirmada em andamento entra em espera `owner_input` às 10:00, a espera termina às 10:40 e a etapa termina às 11:00, tendo começado às 09:50
-- **THEN** a espera `owner_input` soma 40 minutos, o trabalho registrado soma 30 minutos e, entre 10:40 e 11:00, o estado verificado é trabalho
+#### Scenario: User responds decision after waiting
+- **WHEN** a phase with confirmed execution in progress goes on hold `owner_input` at 10:00, the wait ends at 10:40 and the step ends at 11:00, having started at 09:50
+- **THEN** the waiting `owner_input` sums up 40 minutes, the recorded work adds 30 minutes and, between 10:40 and 11:00, the state verified is work
 
-#### Scenario: CI em andamento
-- **WHEN** existe espera `ci` aberta
-- **THEN** o estado verificado é espera por CI e o bloqueio exibido é `ci`
+#### Scenario: CI In progress
+- **WHEN** there is `ci` wait open
+- **THEN** the verified state is expected by CI and the displayed lock is `ci`
 
-#### Scenario: Ambiente indisponível
-- **WHEN** existe espera `environment` aberta
-- **THEN** o estado verificado é espera por ambiente, distinto de espera por testes, decisão e desconhecido
+#### Scenario: Unavailable Environment
+- **WHEN** there is `environment` wait open
+- **THEN** the state verified is expected by environment, distinct from waiting for tests, decision and unknown.
 
-### Requirement: Evidência incompleta não aprova
-Uma execução de teste sem término confirmado, ou com término confirmado mas relatório ausente ou desconhecido, SHALL ser exibida como evidência incompleta. O fechamento da etapa como concluída MUST NOT ocultar essa marcação.
+### Requirement: Incomplete evidence does not establish approval
+A test execution without confirmed termination, or with confirmed termination but missing or unknown report, SHALL be displayed as incomplete evidence. The closure of the step as completed MUST NOT hide this marking.
 
-#### Scenario: Ausência de JUnit
-- **WHEN** a observação de uma execução `test_run` confirma término com relatório ausente e a etapa é encerrada como concluída
-- **THEN** o resumo lista a execução como evidência incompleta e a última prova confirmada não a apresenta como aprovação
+#### Scenario: No JUnit
+- **WHEN** the observation of an execution `test_run` confirms termination with missing report and the step is closed as completed.
+- **THEN** the summary lists the execution as incomplete evidence and the last confirmed proof does not present it as approval.
 
-### Requirement: Observação de runtime não é veredito de prova
-Estado observado e presença de relatório SHALL ser tratados apenas como fatos de runtime. O resumo MUST NOT rotular uma execução de teste como verificada ou aprovada com base em `--report present` ou em mera referência `evidence:<id>`; ele SHALL exibir a referência vinculada ou "não verificada". O veredito sobre a prova pertence à verificação do registro de evidência.
+### Requirement: A runtime observation does not establish a verification verdict
+Observed state and presence of report SHALL be treated only as Runtime facts. The summary MUST NOT label a test execution as verified or approved on the basis of `--report present` or mere reference `evidence:<id>`; it SHALL display the linked or "not verified" reference. The verdict on the proof belongs to the verification of the evidence record.
 
-#### Scenario: Relatório presente sem evidência vinculada
-- **WHEN** uma execução `test_run` tem término confirmado com relatório presente e nenhuma referência `evidence:` vinculada
-- **THEN** o resumo mostra a execução como "não verificada", sem rótulo de aprovação
+#### Scenario: Present report without linked evidence
+- **WHEN** an execution `test_run` has ended confirmed with present report and no reference `evidence:` linked
+- **THEN** the summary shows the execution as "not verified", without approval label
 
-#### Scenario: Observação vinculada a evidência registrada
-- **WHEN** uma observação informa `--evidence evidence:ev-20261104T031855Z-8da5fbe0`
-- **THEN** a observação é aceita e a última observação confirmada exibe essa referência sem afirmar que a prova foi verificada
+#### Scenario: Observation linked to recorded evidence
+- **WHEN** an observation informs `--evidence evidence:ev-20261104T031855Z-8da5fbe0`
+- **THEN** the observation is accepted and the last confirmed observation shows this reference without stating that the proof was verified.
 
-### Requirement: Progresso separado por issue
-Cada issue SHALL manter ciclo, etapas e métricas próprios, mesmo quando várias entregas ocorrem na mesma sessão ou run. O registro MUST recusar abrir etapa, despacho ou espera num registro já finalizado, exigindo um registro da issue correta.
+### Requirement: Progress tracked separately by issue
+Each issue SHALL maintain its own cycle, steps and metrics, even when several deliveries take place in the same session or run. The registration MUST refuse to open step, dispatch or wait in an already completed record, requiring a record of the correct issue.
 
-#### Scenario: Issue A mergeada, conversa continua na issue B
-- **WHEN** o run da issue A é finalizado e o trabalho segue na issue B com o mesmo run ID
-- **THEN** os ciclos e métricas de A e B são independentes no relatório e uma tentativa de abrir etapa no registro finalizado de A falha
+#### Scenario: Issue The Mergeada, conversation continues on issue B
+- **WHEN** the run of issue A is completed and the work continues on issue B with the same run ID
+- **THEN** the cycles and metrics of A and B are independent in the report and an attempt to open step in the finalized record of A failure.
 
-### Requirement: Observação repetida não gera eventos redundantes
-Uma observação idêntica à mais recente da mesma execução (mesmo estado, fonte, resultado, relatório, referência de log, evidência e próximo passo) SHALL atualizar apenas o horário de última confirmação, sem acrescentar um novo evento. Informação de prova nova MUST ser registrada, nunca deduplicada como idêntica.
+### Requirement: Repeated observations do not create redundant events
+An observation identical to the latest of the same execution (even state, source, result, report, log reference, evidence and next step) SHALL only update the last confirmation time, without adding a new event. New proof information MUST be registered, never deduplicated as identical.
 
-#### Scenario: Runtime fornece callback de término
-- **WHEN** o callback de término é registrado e a mesma observação é repetida em seguida
-- **THEN** o registro contém uma única observação de término para a execução, com horário de última confirmação atualizado, e as métricas derivam do callback
+#### Scenario: Runtime provides end callback
+- **WHEN** the end callback is recorded and the same observation is repeated next.
+- **THEN** the record contains a single end observation for the execution, with time of last confirmation updated, and the metrics derive from callback.
 
-#### Scenario: Nova evidência para mesmo estado
-- **WHEN** uma observação posterior mantém estado e fonte, mas acrescenta `evidence:<id>`
-- **THEN** a nova referência é registrada e aparece na última observação confirmada
+#### Scenario: New evidence for the same state
+- **WHEN** a later observation keeps state and source, but adds `evidence:<id>`
+- **THEN** the new reference is recorded and appears in the last confirmed observation.
 
-### Requirement: Resumo simples de progresso
-O relatório SHALL apresentar, por issue, etapa atual, estado verificado, última prova confirmada (estado, fonte, referência), bloqueio, próximo passo informado e horário da última verificação confirmatória. Campos sem dado MUST aparecer como indisponíveis, nunca estimados.
+### Requirement: Simple progress summary
+The report SHALL present, by issue, current stage, state verified, last confirmed proof (state, source, reference), block, next informed step and time of the last confirmatory check. Fields without data MUST appear as unavailable, never estimated.
 
-#### Scenario: Resumo com prova e próximo passo
-- **WHEN** a issue tem observação confirmatória com referência de log e um próximo passo informado
-- **THEN** o resumo Markdown e JSON exibe esses valores e o horário da verificação
+#### Scenario: Summary with proof and next step
+- **WHEN** the issue has confirmatory observation with log reference and a next informed step.
+- **THEN** the Markdown and JSON summary displays these values and the check time
 
-#### Scenario: Sem observação
-- **WHEN** a issue não possui observações
-- **THEN** o resumo mostra estado sem observação e prova e verificação indisponíveis, sem alterar as métricas legadas
+#### Scenario: No observation
+- **WHEN** the issue has no observations
+- **THEN** the abstract shows state without observation and proof and verification unavailable, without changing the legacy metrics.
 
-#### Scenario: Registro anterior à observação de runtime
-- **WHEN** o relatório lê um registro `schema_version: 1` criado antes desta mudança
-- **THEN** durações, esperas, retrabalho, evidências e ciclo existentes continuam legíveis com os mesmos valores, e apenas o novo estado verificado aparece como sem observação
+#### Scenario: Previous record to runtime observation
+- **WHEN** the report reads a `schema_version: 1` record created before this change
+- **THEN** durations, waits, rework, evidence and existing cycle remain readable with the same values, and only the new state verified appears as without observation
 
-### Requirement: Referências seguras de log
-`--log-ref` SHALL aceitar URL HTTPS do host `github.com`, SHA de commit ou referência tipada `<esquema>:<identificador-seguro>`. URLs MUST recusar userinfo, porta, query, fragment, escapes percentuais e caminho inseguro; referências tipadas MUST recusar `http`, `https`, `file`, `@`, `//`, espaço e `?`, `=`, `&`, `#`. A validação de `--evidence` MUST permanecer independente desta regra.
+### Requirement: Safe log references
+`--log-ref` SHALL accept URL HTTPS from host `github.com`, SHA from commit or typed reference `<esquema>:<identificador-seguro>`. URLs MUST refuse userinfo, port, query, fragment, percentage escapes and unsafe path; typed references MUST refuse `http`, `https`, `file`, `@`, `//`, space and `?`, `=`, `&`, `#`. The validation of `--evidence` MUST remain independent of this rule.
 
-#### Scenario: Referência tipada aceita
-- **WHEN** uma observação informa `--log-ref runtime:task-7f3a`
-- **THEN** a referência é registrada e exibida no relatório
+#### Scenario: Typed reference accepted
+- **WHEN** an observation informs `--log-ref runtime:task-7f3a`
+- **THEN** the reference is registered and displayed in the report
 
-#### Scenario: Referência com consulta ou espaço recusada
-- **WHEN** a referência contém `?token=` ou espaço
-- **THEN** o comando falha sem alterar o registro
+#### Scenario: Reference with query or refused space
+- **WHEN** the reference contains `?token=` or space
+- **THEN** command fails without changing log
 
-#### Scenario: Credenciais embutidas ou http recusados
-- **WHEN** a referência é `https://user:pass@example.com/x` ou `http://evil.example/x`
-- **THEN** o comando falha sem alterar o registro
+#### Scenario: Inline or http credentials refused
+- **WHEN** the reference is `https://user:pass@example.com/x` or `http://evil.example/x`
+- **THEN** command fails without changing log
 
-#### Scenario: URL GitHub com credenciais em consulta ou userinfo recusada
-- **WHEN** `--log-ref` recebe `https://github.com/o/r?token=secret`, `https://github.com/o/r#fragment` ou `https://github.com/user:pass@evil.example/x`
-- **THEN** o comando falha sem alterar o registro
+#### Scenario: URL GitHub with credentials in query or userinfo refused
+- **WHEN** `--log-ref` receives `https://github.com/o/r?token=secret`, `https://github.com/o/r#fragment` or `https://github.com/user:pass@evil.example/x`
+- **THEN** command fails without changing log
 
-### Requirement: Reconciliação e continuidade do orquestrador
-O orquestrador SHALL reconciliar o estado com runtime e evidência antes de anunciar atividade ou conclusão, inclusive após interrupção, compactação ou retomada, preservando resultados desconhecidos. Ele MUST preferir notificações de término do runtime a polling sem finalidade, seguir as etapas sem exigir comando do usuário por etapa e só ampliar escopo quando autorizado.
+### Requirement: Orchestrator reconciliation and continuity
+The orchestrator SHALL reconcile the state with runtime and evidence before announcing activity or conclusion, including after interruption, compaction or resumption, preserving unknown results. He MUST prefer end notifications of runtime to no purpose polling, follow the steps without requiring user command by step and only broaden scope when authorized.
 
-#### Scenario: Retomada após compactação
-- **WHEN** o orquestrador retoma uma issue com etapa aberta cuja execução não tem término observado
-- **THEN** ele consulta a fonte suportada ou registra estado desconhecido antes de relatar progresso, e continua a etapa seguinte sem pedir novo comando ao usuário
+#### Scenario: Resume after compression
+- **WHEN** the orchestrator resumes an issue with open stage whose execution has not been observed
+- **THEN** it consults the supported source or records unknown state before reporting progress, and continues the next step without asking the user for new command

@@ -2,109 +2,109 @@
 
 ## Purpose
 
-Definir a entrega verificável de issues com o ciclo nativo OpenSpec, integração mínima ao GitHub e execução sequencial recuperável.
+Set the verifiable delivery of issues with the native OpenSpec cycle, minimal GitHub integration and recoverable sequential execution.
 
 ## ADDED Requirements
 
-### Requirement: Ciclo nativo sem gates duplicados
-O agente SHALL explorar contexto real e decisões uma vez quando suficientes, reutilizar artefatos existentes e invocar as skills oficiais de Propose, Apply e Archive. MUST reexplorar somente mudanças materiais e validar a revisão exata antes de Apply, sem aprovação humana rotineira.
+### Requirement: Native lifecycle without duplicate gates
+The agent SHALL explore real context and decisions once enough, reuse existing artifacts and invoke the official skills of Propose, Apply and Archive. he MUST only reexplore material changes and validate the exact review before Apply, without routine human approval.
 
-#### Scenario: Issue completa ou planejamento recuperado
-- **WHEN** uma issue tem requisitos completos ou proposta existente validada compatível
-- **THEN** o agente segue o próximo estágio nativo necessário sem audit/ready separado, segunda exploração obrigatória ou plano duplicado
+#### Scenario: Full issue or recovered planning
+- **WHEN** an issue has complete requirements or validated existing proposal compatible
+- **THEN** the agent follows the next necessary native stage without audit/ready separate, second compulsory operation or duplicate plan
 
-#### Scenario: Mudança material
-- **WHEN** nova evidência altera comportamento, autorização, dados ou contrato validado
-- **THEN** somente a ação afetada para, a proposta é revista e validada novamente e decisões materiais não resolvidas são escaladas
+#### Scenario: Material change
+- **WHEN** new evidence alters behavior, authorization, data or validated contract
+- **THEN** only the affected action stops, the proposal is reviewed and validated again, and unresolved material decisions are escalated
 
-### Requirement: Verificação oficial e provas reais
-O agente SHALL verificar suporte oficial e habilitar `openspec-verify-change` pelo mecanismo oficial quando suportado antes de usá-lo por padrão. MUST distinguir skill não gerada de runtime/perfil sem suporte e relatar limitações reais sem simular auditoria. Testes, análise estática, CI e revisão continuam obrigatórios; findings MUST ser resolvidos ou documentados conforme severidade e política.
+### Requirement: Official verification and actual evidence
+The agent SHALL verify official support and enable `openspec-verify-change` by the official mechanism when supported before using it by default. MUST distinguish ungenerated skill from runtime/profile without support and report actual limitations without simulating audit. Tests, static analysis, CI and review remain mandatory; endings MUST be resolved or documented according to severity and policy.
 
-#### Scenario: Verify disponível
-- **WHEN** Apply termina e a skill oficial Verify está disponível
-- **THEN** o agente a invoca, trata findings e preserva execução dos checks/testes obrigatórios antes da entrega
+#### Scenario: Verify available
+- **WHEN** Apply finishes and official skill Verify is available
+- **THEN** the agent to invoke, treats completions and preserves execution of mandatory checks/tests before delivery
 
-#### Scenario: Verify suportado mas ainda não gerado
-- **WHEN** o suporte oficial existe mas a integração local ainda não gerou a skill Verify
-- **THEN** o agente a habilita pelo mecanismo oficial preservando configuração existente e verifica a skill gerada antes de invocá-la, sem declarar indisponibilidade apenas pela ausência do arquivo
+#### Scenario: Verify supported but not yet generated
+- **WHEN** official support exists but local integration has not yet generated the skill Verify
+- **THEN** the agent enables it by the official mechanism preserving existing configuration and verifies the skill generated before summoning it, without declaring unavailability only by the absence of the file.
 
-#### Scenario: Runtime ou perfil sem suporte
-- **WHEN** a inspeção oficial confirma que o runtime/perfil não suporta Verify ou sua habilitação falha
-- **THEN** o agente relata a capacidade ou falha exata e a próxima ação, sem fabricar um verificador ou uma invocação bem-sucedida
+#### Scenario: Unsupported runtime or profile
+- **WHEN** official inspection confirms that runtime/profile does not support Verify or its license fails
+- **THEN** the agent reports the exact capacity or failure and the next action, without manufacturing a verifier or invocation bem-sucedida
 
-#### Scenario: Execução desconhecida
-- **WHEN** um teste não possui término ou relatório confiável
-- **THEN** o agente relata a prova incompleta e não usa sinais desconhecidos como aprovação
+#### Scenario: Unknown execution
+- **WHEN** a test has no reliable termination or report
+- **THEN** the agent reports incomplete evidence and does not use unknown signs as approval
 
-### Requirement: Engenharia e simplificação proporcionais
-O agente SHALL priorizar código claro com arquitetura existente, verificação efetiva e melhorias relevantes. Simplificação MUST ser opcional, motivada por problema demonstrável ou pedido explícito, restrita ao escopo e preservar entradas/saídas, efeitos, ordem, autorização, erros e contratos com testes pertinentes.
+### Requirement: Proportionate engineering and simplification
+The agent SHALL prioritize clear code with existing architecture, effective verification and relevant improvements. Simplification MUST be optional, motivated by demonstrable problem or explicit request, restricted to the scope and preserve entries/outputs, effects, order, authorization, errors and contracts with relevant tests.
 
-#### Scenario: Código já claro
-- **WHEN** a implementação funciona e não tem problema demonstrável de manutenção
-- **THEN** o fluxo continua sem uma etapa obrigatória de simplificação, aprovação ou segunda auditoria
+#### Scenario: Code already clear
+- **WHEN** implementation works and has no demonstrable maintenance problem
+- **THEN** the flow continues without a mandatory stage of simplification, approval or second audit
 
-#### Scenario: Problema concreto no código alterado
-- **WHEN** há duplicação ou complexidade desnecessária comprovada nos arquivos da issue
-- **THEN** o agente inspeciona callers e testes, aplica mudanças pequenas reversíveis e reexecuta as provas afetadas sem ampliar comportamento
+#### Scenario: Concrete problem in the changed code
+- **WHEN** there is unnecessary duplication or complexity proven in the files of the issue
+- **THEN** the agent inspects callers and tests, applies small reversible changes and reexecuts the affected evidence without expanding behavior.
 
-### Requirement: Revisão independente reutilizável por revisão imutável
-O fluxo SHALL exigir revisão genuinamente independente quando aplicável e reutilizar revisão válida do mesmo HEAD e contexto. MUST revalidar superfícies e provas afetadas após alterações, sem duas auditorias completas obrigatórias do mesmo candidato.
+### Requirement: Reusable independent review for an immutable revision
+The flow SHALL require genuinely independent review when applicable and reuse valid review of the same HEAD and context. It MUST revalidate affected areas and evidence after changes, without two complete mandatory audits of the same candidate.
 
-#### Scenario: HEAD e contexto inalterados
-- **WHEN** a revisão independente aprova o HEAD final e as decisões/checks seguem válidos
-- **THEN** a elegibilidade para merge reutiliza a revisão sem exigir novo revisor completo
+#### Scenario: HEAD and context unchanged
+- **WHEN** the independent review approves the final HEAD and the decisions/checks remain valid
+- **THEN** eligibility for merge reuses review without requiring new full reviewer
 
-#### Scenario: Correção invalida prova
-- **WHEN** um push altera superfície relevante ou um check obrigatório falha
-- **THEN** o merge permanece bloqueado até correção, revisão/provas afetadas e checks atuais válidos
+#### Scenario: Correction invalid proof
+- **WHEN** a push changes relevant surface or a mandatory check fails
+- **THEN** the merge remains blocked until correction, affected review/tests and valid current checks
 
-### Requirement: Fila sequencial por issue
-O orquestrador SHALL selecionar dependências e manter no máximo uma issue ativa na fila autorizada. MUST concluir ou estacionar explicitamente a issue antes de iniciar outra, inclusive planejamento; subagentes só atuam na issue ativa, com isolamento, limites e um writer por checkout.
+### Requirement: Sequential queue by issue
+The orchestrator SHALL select dependencies and keep at most an active issue in the authorized queue. MUST explicitly complete or park the issue before starting another, including planning; subagents only act in the active issue, with isolation, limits and a writer by checkout.
 
 #### Scenario: Issues independentes e dependentes
-- **WHEN** um milestone contém issues independentes e um consumidor dependente
-- **THEN** nenhuma dupla é executada simultaneamente e o consumidor aguarda o contrato efetivo do produtor e sua dependência satisfeita
+- **WHEN** one milestone contains independent issues and a dependent consumer
+- **THEN** no double is executed simultaneously and the consumer waits for the producer's effective contract and their dependence satisfied
 
-#### Scenario: Issue bloqueada
-- **WHEN** a issue ativa requer ação material do dono ou dependência não satisfeita
-- **THEN** o agente preserva seu estado e bloqueio, a estaciona explicitamente e só então seleciona outra issue elegível sem ampliar o escopo
+#### Scenario: Blocked issue
+- **WHEN** active issue requires material action of the owner or unsatisfied dependence
+- **THEN** the agent preserves its state and blockage, parks it explicitly and only then selects another eligible issue without broadening the scope of the
 
-### Requirement: Recuperação verificável e entrega segura
-O fluxo SHALL retomar Git/GitHub/OpenSpec, ownership e evidências nativas verificáveis sem duplicar branch/change/PR. MUST manter isolamento, proteção de credenciais, contratos produtor/consumidor e autorização/branch protection. Ausência de capacidade ou sinal MUST permanecer desconhecida ou bloqueada.
+### Requirement: Verifiable recovery and safe delivery
+The flow SHALL resume Git/GitHub/OpenSpec, ownership and verifiable native evidence without doubling branch/change/PR. It MUST maintain isolation, protection of credentials, producer/consumer contracts and authorization/branch protection. Absence of capacity or signal MUST remain unknown or blocked.
 
-#### Scenario: Interrupção ou PR existente
-- **WHEN** o agente encontra uma execução interrompida ou PR correspondente à issue
-- **THEN** reconcilia revisão, ownership, execução e checks, preserva trabalho e segue o próximo passo comprovado em vez de recriar a entrega
+#### Scenario: Existing interruption or PR
+- **WHEN** the staff member finds a halted execution or PR corresponding to the issue
+- **THEN** reconciles review, ownership, execution and checks, preserves work and follows the next proven step instead of recreating delivery
 
-#### Scenario: Merge autorizado
-- **WHEN** o modo auto-if-green está autorizado e revisão, HEAD e requisitos de repositório são satisfeitos
-- **THEN** o agente pode mergear e confirma o resultado real; modo manual preserva o PR e qualquer sinal obrigatório pendente impede merge
+#### Scenario: Authorized merge
+- **WHEN** auto-if-green mode is authorised and revision, HEAD and repository requirements are satisfied
+- **THEN** the agent can merge and confirm the actual result; manual mode preserves the PR and any pending mandatory signal prevents merge
 
-### Requirement: Comunicação GitHub mínima
-O fluxo MUST NOT publicar comentários automáticos de progresso, transições, handoff, aprovação interna, retry, auditoria rotineira ou eventos ocultos. SHALL usar corpo da issue/OpenSpec para requisitos e decisões e PR/commits/checks/reviews para entrega. Comentários ficam restritos a questão material, bloqueio que exige ação do dono ou discussão acionável de revisão.
+### Requirement: Minimal GitHub communication
+The flow MUST NOT publish automatic progress comments, transitions, handoff, internal approval, retry, routine audit or hidden events. SHALL use issue/OpenSpec body for requirements and decisions and PR/commits/checks/reviews for delivery. Comments are restricted to material issue, block that requires owner action or actionable review discussion.
 
-#### Scenario: Execução normal e retomada
-- **WHEN** a issue avança entre estágios ou é retomada
-- **THEN** não são criados comentários operacionais nem registro oculto substituto e comentários históricos são preservados
+#### Scenario: Normal execution and resumption
+- **WHEN** the issue advances between stages or is resumed
+- **THEN** no operational comments are created nor hidden substitute record and historical comments are preserved
 
-#### Scenario: Decisão real pendente
-- **WHEN** uma questão material não pode ser representada adequadamente no corpo da issue
-- **THEN** o agente pode publicar uma pergunta concisa sem repetir conteúdo existente
+#### Scenario: Royal decision pending
+- **WHEN** a material question cannot be properly represented in the body of the issue.
+- **THEN** the agent can publish a concise question without repeating existing content
 
-### Requirement: Evoluções e Kaizen fora do caminho crítico
-O agente SHALL registrar apenas evoluções acionáveis, independentes, valiosas e ainda não rastreadas sob a política existente. MUST manter Kaizen sob demanda ou periódico, sem bloquear merge ou próxima issue dependente, e justificar qualquer nova camada por lacuna real nas ferramentas existentes.
+### Requirement: Evolutions and Kaizen stay off the critical path
+The agent SHALL record only actionable, independent, valuable and yet untraceable developments under existing policy. He MUST keep Kaizen on demand or periodic, without blocking merge or next dependent issue, and justify any new layer by real gap in existing tools.
 
-#### Scenario: Sugestão cosmética ou duplicada
-- **WHEN** uma possível melhoria é apenas estilo, especulação ou já consta no backlog
-- **THEN** nenhuma nova issue ou milestone é criada por essa sugestão
+#### Scenario: Cosmetic or duplicate hint
+- **WHEN** a possible improvement is just style, speculation or already in the backlog
+- **THEN** no new issue or milestone is created by this suggestion
 
-#### Scenario: Entrega concluída
-- **WHEN** merge e fechamento são verificados
-- **THEN** housekeeping seguro e a próxima issue elegível podem seguir sem esperar Kaizen nem coletar métricas de desempenho do workflow
+#### Scenario: Delivery completed
+- **WHEN** merge and lock are checked
+- **THEN** safe housekeeping and the next eligible issue can follow without waiting Kaizen or collecting workflow performance metrics
 
-### Requirement: Migração coerente dos consumidores
-A simplificação SHALL migrar callers, distribuição, docs e referências antes de remover componentes. MUST preservar arquivos históricos e invariantes existentes; entrypoints mantidos precisam encaminhar de forma explícita a capacidades efetivas, sem aliases quebrados nem novo ciclo paralelo.
+### Requirement: Consistent consumer migration
+Simplification SHALL migrating callers, distribution, docs and references before removing components. MUST preserve existing historical and invariant files; kept entrypoints need to forward explicitly to effective capabilities, without broken aliases or new parallel cycle.
 
-#### Scenario: Instalar e consultar fluxo após migração
-- **WHEN** a distribuição é instalada e as referências sincronizadas
-- **THEN** links ativos resolvem e os agentes encontram somente responsabilidades vigentes sem instrução contraditória de gate removido
+#### Scenario: Install and consult flow after migration
+- **WHEN** the distribution is installed and the references synchronized
+- **THEN** active links resolve and agents find only current responsibilities without contradictory Gate instruction removed

@@ -1,242 +1,242 @@
 # retry-diagnosis Specification
 
 ## Purpose
-Torna verificável o limite de tentativas sem progresso e o diagnóstico de bloqueios técnicos no workflow, por meio de um registro curto de tentativas embutido no handoff existente e de um verificador determinístico.
+It makes it possible to verify the limit of attempts without progress and the diagnosis of technical blocks in the workflow, through a short record of attempts embedded in the existing handoff and a deterministic verifier.
 
 ## Requirements
 
-### Requirement: Registro de tentativas no handoff existente
-O workflow SHALL registrar cada tentativa de correção de uma falha repetida num bloco curto do handoff/registro atual (seção de validação do handoff do Apply/PR), com alvo, obrigação, assinatura, classificação, hipótese, mudança desde a tentativa anterior, efeito observado, resultado e referências de evidência. O bloco MUST NOT exigir documento, etapa ou aprovação adicionais.
-Na seção Validation do PR, o bloco opcional SHALL seguir as linhas de obrigação existentes, sem reestruturá-las.
+### Requirement: Attempt records in the existing handoff
+The workflow SHALL register each attempt to correct a repeated failure in a short block of the current handoff/registration (Apply/PR handoff validation section), with target, obligation, signature, classification, hypothesis, change since the previous attempt, observed effect, result and evidence references. The block MUST NOT require additional document, step or approval.
+In the Validation section of the PR, the optional block SHALL follow the existing obligation lines without restructuring them.
 
-#### Scenario: Falha repetida é registrada no handoff
-- **WHEN** um executor repete um teste ou check que falhou
-- **THEN** o handoff contém um bloco de registro de tentativas com uma entrada por tentativa contendo todos os campos obrigatórios
+#### Scenario: Repeated failure is recorded in handoff
+- **WHEN** an executor repeats a test or check that failed
+- **THEN** the handoff contains a trial log block with one entry per attempt containing all required fields
 
-#### Scenario: Entrada incompleta é rejeitada
-- **WHEN** uma entrada de tentativa omite assinatura, obrigação, hipótese ou resultado
-- **THEN** o verificador reporta a entrada como inválida citando o campo ausente
+#### Scenario: Incomplete entry is rejected
+- **WHEN** an attempt entry omits signature, obligation, hypothesis or result
+- **THEN** the verifier reports the entry as invalid citing the missing field
 
-#### Scenario: Handoff sem falha repetida
-- **WHEN** nenhuma falha foi repetida durante o Apply
-- **THEN** o bloco é opcional e sua ausência não invalida o handoff
+#### Scenario: Handoff without repeated failure
+- **WHEN** no faults were repeated during Apply
+- **THEN** the block is optional and its absence does not invalidate the handoff
 
-### Requirement: Referências de evidência portáveis
-Cada referência em `evidence[]` para uma tentativa executada SHALL ser `evidence:<evidence_id>` quando `workflow-evidence` registrou a execução, ou URL GitHub ou SHA caso contrário. Caminho relativo com linha MUST ser aceito apenas em citações de código/definição, nunca em `evidence[]`. Caminhos absolutos ou temporários MUST ser rejeitados como prova de execução.
+### Requirement: Portable evidence references
+Each reference in `evidence[]` for an attempted execution SHALL be `evidence:<evidence_id>` when `workflow-evidence` registered the execution, or URL GitHub or SHA otherwise. Relative path with line MUST be accepted only in code/definition citations, never in `evidence[]`. Absolute or temporary paths MUST be rejected as proof of execution.
 
-#### Scenario: Caminho temporário como evidência
-- **WHEN** uma tentativa referencia `/tmp/run.log` ou outro caminho absoluto como evidência
-- **THEN** o verificador rejeita a referência
+#### Scenario: Temporary Path as Evidence
+- **WHEN** an attempt reference `/tmp/run.log` or another absolute path as evidence
+- **THEN** verifier rejects reference
 
-#### Scenario: Citação de definição com linha
-- **WHEN** uma alegação de contrato cita `etc/adminhtml/system.xml#L40` como definição
-- **THEN** a citação é aceita, mas a mesma forma em evidência de execução é rejeitada
+#### Scenario: Lined definition quote
+- **WHEN** a contract claim cites `etc/adminhtml/system.xml#L40` as definition
+- **THEN** the quote is accepted, but the same form in evidence of execution is rejected
 
-#### Scenario: Referência ao registro de evidência
-- **WHEN** uma tentativa referencia `evidence:<evidence_id>` de uma execução registrada
-- **THEN** a referência é aceita sem que o verificador abra o manifesto
+#### Scenario: Reference to evidence record
+- **WHEN** an attempt reference `evidence:<evidence_id>` of a registered execution
+- **THEN** the reference is accepted without the verifier opening the manifest
 
-### Requirement: Composição sem duplicar o manifesto
-A obrigação SHALL usar o mesmo ID da linha da matriz de validação no handoff de #31. O bloco `attempt-log` SHALL ser o único registro do raciocínio de retry; nada é gravado em `extensions.attempts`. O verificador MUST NOT copiar nem ler campos do manifesto de evidência.
+### Requirement: Composition without duplicating the manifest
+The obligation SHALL use the same ID line of the validation matrix in #31 handoff. The `attempt-log` block SHALL be the only record of the retry reasoning; nothing is recorded in `extensions.attempts`. The verifier MUST NOT copy or read fields of the evidence manifest.
 
-#### Scenario: Tentativas ligadas a uma obrigação
-- **WHEN** um grupo de tentativas cita a obrigação `R2/T1` e as execuções por suas referências portáveis
-- **THEN** o bloco preserva o raciocínio no handoff sem gravar tentativas no manifesto de cada execução
+#### Scenario: Attempts linked to an obligation
+- **WHEN** a group of attempts cites the obligation `R2/T1` and executions for its portable references
+- **THEN** the block preserves the reasoning in the handoff without recording attempts in the manifest of each execution.
 
-### Requirement: Agrupamento por assinatura e obrigação
-O workflow SHALL agrupar tentativas pela obrigação (requisito/cenário da matriz) e pela assinatura normalizada da falha. Comando, filtro, ordem de execução ou nome do alvo MUST NOT fazer parte da chave de agrupamento. A assinatura distinta após falha SHALL tornar a assinatura anterior histórica/progredida, não aprovada; somente a última tentativa da obrigação é sua obrigação ativa.
+### Requirement: Grouping by signature and obligation
+The workflow SHALL group attempts by the obligation (requirement/scenario of the matrix) and by the standard signature of the failure. Command, filter, execution order or target name MUST NOT be part of the grouping key. The distinct signature after failure SHALL make the previous signature historical/progressed, not approved; only the last attempt of the obligation is its active obligation.
 
-#### Scenario: Comando renomeado não reinicia a contagem
-- **WHEN** duas tentativas da mesma obrigação falham com a mesma assinatura usando comandos ou filtros diferentes
-- **THEN** ambas contam no mesmo grupo como tentativas sem progresso
+#### Scenario: Renamed command does not restart countdown
+- **WHEN** two attempts of the same obligation fail with the same signature using different commands or filters
+- **THEN** both count in the same group as attempts without progress
 
-#### Scenario: Assinatura diferente abre novo grupo
-- **WHEN** uma tentativa da mesma obrigação falha com assinatura diferente
-- **THEN** a tentativa é contada como progresso do episódio anterior e inicia um novo episódio ativo; a falha antiga permanece visível e não aprovada, mas não bloqueia `--final` se o episódio ativo for aprovado
+#### Scenario: Different signature opens new group
+- **WHEN** an attempt of the same obligation fails with different signature
+- **THEN** the attempt is counted as progress of the previous episode and initiates a new active episode; the old failure remains visible and not approved, but does not block `--final` if the active episode is approved
 
-#### Scenario: Assinatura A falha, B falha e B passa
-- **WHEN** A falha, uma assinatura B diferente falha e a tentativa seguinte de B passa com resolução `passed`
-- **THEN** A permanece histórico/progredido, B é o único episódio ativo aprovado e `--final` pode retornar `ready=true` sem resolução `passed` fictícia para A
+#### Scenario: Signature A failure, B failure and B pass
+- **WHEN** The failure, a different signature B fails and the next attempt of B passes with resolution `passed`
+- **THEN** The remains historical/progressed, B is the only active episode approved and `--final` can return `ready=true` without resolution `passed` fictitious to A
 
-#### Scenario: Retorno à assinatura anterior
-- **WHEN** A falha duas vezes, B distinto registra progresso, e uma falha A reaparece depois de B
-- **THEN** A inicia novo episódio com uma falha, sem herdar a sequência de duas falhas anterior; A é novamente a obrigação ativa pendente até passar ou ser bloqueada validamente
+#### Scenario: Return to previous signature
+- **WHEN** Failure twice, distinct B records progress, and a failure A reappears after B
+- **THEN** The start new episode with a failure, without inheriting the sequence of two previous failures; A is again the pending active obligation until it passes or is locked validly
 
-### Requirement: Diagnóstico obrigatório após duas tentativas sem progresso
-Depois de duas falhas sem progresso no episódio contínuo da mesma assinatura/obrigação, o workflow SHALL exigir diagnóstico antes de qualquer nova tentativa nesse episódio, mesmo que ela declare `pass`. O diagnóstico SHALL registrar classificação, fase/escopo/lifecycle/consumidores efetivos, prova de runtime ou não aplicabilidade justificada e a próxima hipótese.
+### Requirement: Diagnosis required after two attempts without progress
+After two flaws without progress in the continuous episode of the same signature/obligation, the workflow SHALL require diagnosis before any further attempt in this episode, even if it declares `pass`. The diagnosis SHALL register classification, phase/scope/lifecycle/effective consumers, Runtime test or not justified applicability and the next hypothesis.
 
-#### Scenario: Terceira tentativa sem diagnóstico
-- **WHEN** um grupo tem duas tentativas falhas equivalentes e uma terceira tentativa é registrada sem diagnóstico anterior a ela
-- **THEN** o verificador reporta violação do limite de tentativas
+#### Scenario: Third attempt without a diagnosis
+- **WHEN** a group has two attempts equivalent failures and a third attempt is recorded without prior diagnosis.
+- **THEN** the verifier reports violation of the limit of attempts
 
-#### Scenario: Terceira tentativa declarada aprovada sem diagnóstico
-- **WHEN** um grupo acumula duas falhas e a terceira tentativa é marcada `pass` sem diagnóstico registrado entre a segunda e a terceira
-- **THEN** o verificador reporta a mesma violação e não aprova o handoff final
+#### Scenario: Third attempt declared successful without a diagnosis
+- **WHEN** one group accumulates two failures and the third attempt is marked `pass` without diagnosis recorded between the second and third
+- **THEN** the verifier reports the same violation and does not approve the final handoff
 
-#### Scenario: Terceira tentativa após diagnóstico
-- **WHEN** o diagnóstico completo é registrado depois da segunda falha e antes da terceira tentativa do mesmo grupo
-- **THEN** o limite de tentativas não é violado, independentemente de a terceira tentativa passar ou falhar
+#### Scenario: Third attempt after diagnosis
+- **WHEN** the complete diagnosis is recorded after the second failure and before the third attempt of the same group.
+- **THEN** the limit of attempts is not violated, regardless of whether the third attempt passes or fails
 
-#### Scenario: Override que não altera a configuração lida (T1)
-- **WHEN** duas tentativas aplicam overrides temporários e o validador continua lendo o mesmo valor
-- **THEN** o diagnóstico registrado aponta fase/escopo efetivo da configuração e a próxima tentativa testa uma hipótese diferente
+#### Scenario: Override that does not change the read configuration (T1)
+- **WHEN** two attempts apply temporary overrides and the validator keeps reading the same value
+- **THEN** the recorded diagnosis indicates effective phase/scope of the configuration and the next attempt tests a different hypothesis.
 
-#### Scenario: Progresso zera a sequência, não apaga o histórico
-- **WHEN** duas falhas A são seguidas de tentativa B com assinatura distinta e, mais tarde, uma tentativa A
-- **THEN** a tentativa B não requer diagnóstico para A e a primeira tentativa do novo episódio A não viola o limite; as duas falhas anteriores continuam registradas, sem aprovação
+#### Scenario: Progress zeros the sequence, does not delete the history
+- **WHEN** two flaws A are followed by attempt B with distinct signature and, later, an attempt A
+- **THEN** attempt B does not require diagnosis for A and the first attempt of the new episode A does not violate the limit; the two previous failures continue to be recorded without approval.
 
-### Requirement: Nova tentativa declara evidência ou hipótese nova
-Cada nova tentativa do episódio SHALL declarar a mudança realizada e hipótese inédita ou evidência nova substantiva. Se repetir hipótese no episódio, SHALL registrar `observed_change` concreto, `observed_effect` diferente do da tentativa anterior dessa hipótese após normalizar minúsculas/espaços e uma referência nova em `evidence[]` que sustente a mudança. O verificador SHALL comparar efeito e refs; a revisão SHALL confirmar o conteúdo citado sem ler o manifesto de execução.
+### Requirement: A new attempt states new evidence or a new hypothesis
+Each new attempt of the episode SHALL declare the change made and unprecedented hypothesis or new substantive evidence. If you repeat hypothesis in the episode, you SHALL register `observed_change` concrete, `observed_effect` different from the previous attempt of this hypothesis after normalizing lowercases/spaces and a new reference in `evidence[]` that supports the change. The verifier SHALL compare effect and refs; the review SHALL confirm the content cited without reading the execution manifest.
 
-#### Scenario: Hipótese repetida sem evidência nova
-- **WHEN** uma tentativa repete a hipótese de uma tentativa anterior do mesmo grupo e não referencia evidência nova
-- **THEN** o verificador reporta violação
+#### Scenario: Repeated hypothesis without new evidence
+- **WHEN** an attempt repeats the hypothesis of a previous attempt of the same group and does not refer to new evidence.
+- **THEN** verifier reports breach
 
-#### Scenario: Novo ID sem mudança de observação
-- **WHEN** uma hipótese é repetida com referência nova, mas assinatura e efeito observado normalizados permanecem iguais aos da tentativa anterior dessa hipótese
-- **THEN** o verificador reporta violação mesmo com o ID novo; sucesso ou novo nome de arquivo não substitui mudança observada
+#### Scenario: New ID without change of observation
+- **WHEN** a hypothesis is repeated with new reference, but normalized signature and observed effect remain the same as the previous attempt of this hypothesis.
+- **THEN** verifier reports breach even with new ID; success or new filename does not replace observed change
 
-#### Scenario: Mudança observada não resumida ou não citada
-- **WHEN** uma hipótese é repetida com efeito observado diferente, mas sem resumo concreto da mudança ou sem referência nova que a sustente
-- **THEN** o verificador reporta violação
+#### Scenario: Change observed not summarized or not cited
+- **WHEN** a hypothesis is repeated with different observed effect, but without concrete summary of the change or without new reference that supports the change.
+- **THEN** verifier reports breach
 
-#### Scenario: Mesma assinatura com efeito alterado
-- **WHEN** a hipótese e a assinatura de falha se repetem, mas o efeito observado muda de fato, é resumido e cita evidência nova
-- **THEN** a tentativa satisfaz a regra de evidência substantiva mesmo sob a mesma assinatura, sujeita à confirmação da citação e aos demais gates do grupo
+#### Scenario: Same signature as amended
+- **WHEN** the hypothesis and signature of failure are repeated, but the observed effect changes in fact, is summarized and cites new evidence.
+- **THEN** the attempt satisfies the rule of substantive evidence even under the same signature, subject to the confirmation of the citation and the other gates of the group.
 
-#### Scenario: Hipótese nova explícita
-- **WHEN** uma tentativa após o diagnóstico declara hipótese distinta das anteriores
-- **THEN** a tentativa é aceita
+#### Scenario: Explicit new hypothesis
+- **WHEN** an attempt after the diagnosis declares hypothesis distinct from the previous
+- **THEN** The attempt is accepted
 
-### Requirement: Comparação com a alternativa mais simples
-O diagnóstico SHALL registrar a alternativa mais simples compatível com o contrato aprovado (por exemplo, fixture adequada ao cenário versus overrides temporários complexos) e a justificativa da ação escolhida.
+### Requirement: Comparison against the simplest alternative
+The diagnosis SHALL register the simplest alternative compatible with the approved contract (e.g. fixture appropriate to the scenario versus complex temporary overrides) and the justification of the chosen action.
 
-#### Scenario: Diagnóstico sem alternativa
-- **WHEN** um diagnóstico não registra alternativa mais simples nem justificativa da escolha
-- **THEN** o verificador reporta o diagnóstico como incompleto
+#### Scenario: Diagnosis without an alternative
+- **WHEN** a diagnosis does not record a simpler alternative or justification of choice.
+- **THEN** the verifier reports the diagnosis as incomplete.
 
-### Requirement: Correção focada na camada classificada
-Enquanto houver falha de ambiente/setup não resolvida numa obrigação, tentativas posteriores nessa obrigação MUST NOT alterar código de aplicação, mesmo após tentativas intermediárias de outra classe/assinatura. O foco cessa com tentativa `pass` posterior na obrigação ou diagnóstico completo posterior à falha que reclassifique a causa com prova nova de runtime; uma assinatura diferente, isoladamente, não prova reclassificação.
+### Requirement: Targeted correction in the classified layer
+While an obligation has an unresolved environment or setup failure, subsequent attempts for it MUST NOT change application code, even after intermediate attempts in another class or with another signature. The restriction ends after a later `pass` for that obligation or after a complete diagnosis that reclassifies the failure using new runtime evidence. A different signature alone does not establish reclassification.
 
-#### Scenario: Falha de serviço antes do PHPUnit (T4)
-- **WHEN** a falha ocorre na inicialização de serviço antes do runner de testes e a próxima tentativa altera código de aplicação sem reclassificação
-- **THEN** o verificador reporta violação de foco
+#### Scenario: Service failure before PHPUnit (T4)
+- **WHEN** the failure occurs at service startup before the test runner and the next attempt changes application code without reclassification
+- **THEN** verifier reports breach of focus
 
-#### Scenario: Correção no ambiente descartável
-- **WHEN** a mesma falha classificada como ambiente/setup é seguida de tentativa que altera apenas o ambiente descartável
-- **THEN** a tentativa é aceita
+#### Scenario: Correction in the disposable environment
+- **WHEN** the same fault classified as environment/setup is followed by an attempt that only alters the disposable environment.
+- **THEN** The attempt is accepted
 
-#### Scenario: Falha intermediária não contorna o foco
-- **WHEN** falha de ambiente é seguida por falha de outra assinatura/classe na mesma obrigação, sem sucesso nem reclassificação comprovada, e a próxima tentativa muda a aplicação
-- **THEN** o verificador reporta violação de foco
+#### Scenario: Intermediate failure does not bypass focus
+- **WHEN** environment failure is followed by failure of another signature/class in the same obligation, without proven success or reclassification, and the next attempt changes the application
+- **THEN** verifier reports breach of focus
 
-#### Scenario: Sucesso posterior encerra o foco
-- **WHEN** uma tentativa posterior na mesma obrigação passa após a falha de ambiente e uma tentativa seguinte altera a aplicação
-- **THEN** a falha de ambiente anterior não produz `E_FOCUS` (outros gates continuam aplicáveis)
+#### Scenario: Later success closes focus
+- **WHEN** a later attempt on the same obligation passes after the failure of the environment and a subsequent attempt changes the application
+- **THEN** the previous environment failure does not produce `E_FOCUS` (other gates remain applicable)
 
-#### Scenario: Reclassificação substantiva antes de mudar a aplicação
-- **WHEN** após a falha de ambiente um diagnóstico completo para essa falha reclassifica a causa, cita evidência de execução nova de fase/lifecycle efetivos e justifica a mudança de camada antes da edição da aplicação
-- **THEN** a edição pode prosseguir, sujeita à confirmação semântica da prova pelo revisor; diagnóstico incompleto, prova antiga ou só citação de código não libera o foco
+#### Scenario: Substantial reclassification before changing the application
+- **WHEN** after the failure of the environment a complete diagnosis for this failure reclassifies the cause, cites evidence of effective new phase/lifecycle execution and justifies the change of layer before editing the application
+- **THEN** the edition may proceed, subject to semantic confirmation of the proof by the reviewer; incomplete diagnosis, old proof or only citation of code does not release the focus of the
 
-### Requirement: Prova exigida para alegar contradição de contrato
-Uma alegação de contradição com o contrato aprovado SHALL citar a definição exata, o caminho do elemento citado, o campo e o escopo, separar observação de inferência e registrar como a leitura foi confirmada. Citar um elemento ancestral do campo (por exemplo, o grupo) sem prova de herança MUST ser rejeitado.
+### Requirement: Evidence required to claim a contract contradiction
+A claim that the approved contract is contradicted SHALL cite the exact definition, element path, field, and scope. It shall distinguish observation from inference and record how the reading was verified. Citing an ancestor of the field, such as its group, without evidence of inheritance MUST be rejected.
 
-#### Scenario: Atributo do grupo lido como do campo (T2)
-- **WHEN** a alegação cita um atributo de um grupo ancestral como se fosse do campo questionado, sem prova de herança
-- **THEN** o verificador rejeita a alegação como bloqueio falso e o contrato aprovado permanece válido
+#### Scenario: Group attribute read as field (T2)
+- **WHEN** the claim cites an attribute of an ancestral group as if it were from the field questioned, without proof of inheritance.
+- **THEN** the verifier rejects the claim as false blocking and the approved contract remains valid.
 
-#### Scenario: Alegação sem separação entre observação e inferência
-- **WHEN** a alegação omite a observação, a inferência ou a confirmação da leitura
-- **THEN** o verificador rejeita a alegação
+#### Scenario: Allegation without separation between observation and inference
+- **WHEN** the claim omits observation, inference or confirmation of the reading
+- **THEN** the verifier rejects the claim
 
-### Requirement: Replanejamento somente com divergência comprovada
-O workflow SHALL acionar a revisão OpenSpec existente apenas quando uma alegação de contradição aceita ou evidência nova referenciada comprovar mudança material; um pedido de replanejamento sem esse fundamento MUST ser rejeitado.
+### Requirement: Replanning only after a verified divergence
+The workflow SHALL trigger the existing OpenSpec review only when a claim of accepted contradiction or new referenced evidence proves material change; a request for replanning without that basis MUST be rejected.
 
-#### Scenario: Nova evidência exige mudança material (T3)
-- **WHEN** uma alegação de contradição aceita demonstra que o contrato não pode ser cumprido
-- **THEN** o registro indica replanejamento com fundamento e o fluxo segue o gate de revisão e validação OpenSpec existente
+#### Scenario: New evidence requires material change (T3)
+- **WHEN** an accepted allegation of contradiction shows that the contract cannot be complied with
+- **THEN** the record indicates ground-based replanning and the flow follows the existing OpenSpec review and validation gate
 
-#### Scenario: Replanejamento sem fundamento
-- **WHEN** um pedido de replanejamento não referencia alegação aceita nem evidência nova
-- **THEN** o verificador rejeita o pedido
+#### Scenario: Unfounded replanning
+- **WHEN** a request for replanning does not refer to accepted claim or new evidence
+- **THEN** verifier rejects application
 
-### Requirement: Limite de tentativas não vira aprovação
-O limite de tentativas SHALL disparar investigação, não aprovação. Um episódio ativo com última tentativa `fail` MUST permanecer não aprovado; episódio histórico progredido SHALL permanecer não aprovado, mas não bloqueia sozinho a prontidão da obrigação ativa. `blocked` SHALL referenciar bloqueio válido do mesmo episódio. Skip, asserção enfraquecida ou `passed` sem referência à última tentativa `pass` do episódio MUST ser rejeitados.
+### Requirement: Reaching the retry limit does not establish approval
+The retry limit SHALL trigger investigation, not approval. An active episode whose latest attempt is `fail` MUST remain unapproved. A prior episode after which progress was made SHALL remain unapproved, but does not, on its own, block readiness of the active obligation. A `blocked` result SHALL reference a valid blocker in the same episode. A skipped check, a weakened assertion, or a `passed` result without a reference to the episode's latest `pass` attempt MUST be rejected.
 
-#### Scenario: Grupo pendente no handoff final
-- **WHEN** a validação existente usada pela entrega em `develop` contém episódio ativo cuja última tentativa falhou
-- **THEN** o verificador, no modo de handoff final, reporta o episódio como pendente ou bloqueado; a entrega em `develop` MUST parar a preparação do PR
+#### Scenario: Group pending in the final handoff
+- **WHEN** the existing validation used by the `develop` delivery contains active episode whose last attempt failed
+- **THEN** the verifier, in the final handoff mode, reports the episode as pending or blocked; the delivery at `develop` MUST stop the preparation of PR
 
-#### Scenario: Bloqueio corretamente classificado no handoff final
-- **WHEN** um episódio ativo com última tentativa falha tem resolução `blocked` referenciando bloqueio válido desse episódio
-- **THEN** `--final` retorna `valid=true`, `ready=false`, `status=blocked`, `blocker_state` correspondente, nenhuma violação e exit 1; a entrega em `develop` não prossegue na preparação do PR
+#### Scenario: Lock correctly ranked in the final handoff
+- **WHEN** an active episode with last failed attempt has resolution `blocked` referring valid block of this episode
+- **THEN** `--final` returns `valid=true`, `ready=false`, `status=blocked`, `blocker_state` corresponding, no violation and exit 1; the delivery in `develop` does not proceed in the preparation of PR
 
-#### Scenario: Bloqueio de outro grupo não resolve a falha
-- **WHEN** uma resolução `blocked` aponta bloqueio de outra obrigação ou episódio
-- **THEN** a resolução é inválida e não libera o handoff
+#### Scenario: Locking another group does not solve the failure
+- **WHEN** a resolution `blocked` points to blocking another obligation or episode
+- **THEN** the resolution is invalid and does not release handoff
 
-#### Scenario: Aprovação antiga seguida de falha
-- **WHEN** `passed` referencia tentativa `pass` anterior, mas a última tentativa do episódio ativo falhou
-- **THEN** a resolução é inválida e o episódio não é aprovado
+#### Scenario: Old approval followed by failure
+- **WHEN** `passed` previous trial reference `pass`, but the last attempt of the active episode failed
+- **THEN** the resolution is invalid and the episode is not approved
 
-#### Scenario: Episódio histórico não é aprovado pela assinatura seguinte
-- **WHEN** o episódio A tem última tentativa `fail` e B é aprovado após progresso de A
-- **THEN** A tem estado histórico/progredido, nunca `resolved` ou `passed`, e apenas a obrigação ativa B pode satisfazer `--final`
+#### Scenario: Historical episode not approved by next signature
+- **WHEN** episode A has last attempt `fail` and B is approved after progress of A
+- **THEN** A has been historical/progressed, never `resolved` or `passed`, and only active obligation B can satisfy `--final`
 
-#### Scenario: Bloqueio antigo não aprova nem oculta falha ativa
-- **WHEN** B falha após A progredir ou A volta a falhar após B
-- **THEN** `--final` permanece `ready=false` até o episódio ativo passar; bloqueio válido continua não pronto
+#### Scenario: Old lock does not approve or hide active failure
+- **WHEN** B failure after A progress or A fail again after B
+- **THEN** `--final` remains `ready=false` until the active episode passes; valid lock still not ready
 
-#### Scenario: Resolução por enfraquecimento
-- **WHEN** um grupo é marcado resolvido por pular o teste ou enfraquecer a asserção
-- **THEN** o verificador rejeita a resolução
+#### Scenario: Weakening Resolution
+- **WHEN** a group is marked solved by skipping the test or weakening the assertion
+- **THEN** verifier rejects resolution
 
-#### Scenario: Verificação das tentativas antes de preparar o PR
-- **WHEN** houve falha repetida e a entrega em `develop` reconcilia o candidato para preparar o PR
-- **THEN** reutiliza o único registro de tentativas ligado às obrigações da matriz e exige `valid=true`, `ready=true` e exit 0 de `attempt-log check --final`; resultado indisponível, inválido ou não pronto impede preparar o PR
-- **AND** o revisor independente, quando exigido, confere tentativas, resultado e provas referenciadas sem converter validade estrutural, bloqueio ou replanejamento pendente em aprovação
+#### Scenario: Verification of attempts before preparing PR
+- **WHEN** there was repeated failure and delivery in `develop` reconciles the candidate to prepare the PR
+- **THEN** reuses the only record of attempts linked to the bonds of the matrix and requires `valid=true`, `ready=true` and exit 0 of `attempt-log check --final`; invalid or not ready result prevents preparing the PR
+- **AND** the independent reviewer, when required, confers attempts, result and evidence referenced without converting structural validity, blocking or replanning pending in approval.
 
-### Requirement: Validade estrutural não é prontidão para PR
-O verificador SHALL emitir `valid` para estrutura/regras e `ready` para aprovação do episódio ativo de cada obrigação. `groups` SHALL preservar episódios históricos progredidos sem os marcar aprovados. No `--final`, episódio ativo pendente, bloqueado ou replan pendente SHALL produzir `ready=false`, exit 1 e `NOT READY FOR PR`, mesmo com `valid=true`. Somente `valid=true && ready=true` SHALL retornar exit 0; entrada malformada retorna exit 2.
+### Requirement: Structural validity does not establish PR readiness
+The verifier SHALL issue `valid` for structure/rules and `ready` for approval of the active episode of each obligation. `groups` SHALL preserve progressed historical episodes without marking them approved. No `--final`, pending active episode, blocked or pending replan SHALL produce `ready=false`, exit 1 and `NOT READY FOR PR`, even with `valid=true`. Only `valid=true && ready=true` SHALL return exit 0; malformed entry returns exit 2.
 
-#### Scenario: Bloqueio estruturalmente válido sem aprovação
-- **WHEN** um bloqueio bem formado mantém a obrigação não aprovada no modo `--final`
-- **THEN** `valid=true`, `ready=false`, `violations=[]`, estado/razão de espera preservados e exit 1
+#### Scenario: Structurally valid lock without approval
+- **WHEN** a well-formed block maintains the unapproved obligation in `--final` mode
+- **THEN** `valid=true`, `ready=false`, `violations=[]`, preserved status/waiting ratio and exit 1
 
-#### Scenario: Handoff sem bloqueios nem pendências
-- **WHEN** o episódio ativo de cada obrigação tem tentativa `pass` e resolução `passed`, sem violações nem replan pendente (episódios históricos progredidos podem ter última tentativa `fail`)
-- **THEN** `--final` retorna `valid=true`, `ready=true` e exit 0
+#### Scenario: Handoff without locks or to-do
+- **WHEN** the active episode of each obligation has tried `pass` and resolution `passed`, without violations or pending replan (historical advances may have last attempt `fail`)
+- **THEN** `--final` returns `valid=true`, `ready=true` and exit 0
 
-### Requirement: Classificação de bloqueios
-Um bloqueio SHALL ser classificado como impedimento técnico, falta de capacidade ou decisão de negócio, com evidência, mapeando para estado e razão de espera existentes: técnico→`BLOCKED`/`environment`, `dependency` ou `external`; capacidade→`RESOURCE_QUEUED`/`runtime_capacity`; decisão→`NEEDS_INPUT`/`owner_input`. Decisão de negócio MUST trazer opções e impacto; fato pesquisável MUST NOT ser escalado.
+### Requirement: Blocker classification
+A block SHALL be classified as technical impediment, lack of capacity or business decision, with evidence, mapping to existing state and waiting ratio: technical→`BLOCKED`/`environment`, `dependency` or `external`; capacity→`RESOURCE_QUEUED`/`runtime_capacity`; decision→`NEEDS_INPUT`/`owner_input`. Business decision MUST bring options and impact; searchable fact MUST NOT be scaled.
 
-#### Scenario: Decisão de negócio sem opções
-- **WHEN** um bloqueio classificado como decisão de negócio não lista opções e impacto
-- **THEN** o verificador rejeita o relato
+#### Scenario: Business decision without options
+- **WHEN** a block classified as business decision does not list options and impact
+- **THEN** the verifier rejects the report
 
-#### Scenario: Fato pesquisável escalado como decisão
-- **WHEN** um bloqueio classificado como decisão de negócio declara que a pendência é um fato técnico pesquisável
-- **THEN** o verificador rejeita a escalada e exige investigação no fluxo
+#### Scenario: Researchable Fact Scaled as Decision
+- **WHEN** a block classified as a business decision states that pending is a technical fact researchable
+- **THEN** the verifier rejects the escalation and requires research in the flow.
 
-#### Scenario: Bloqueio técnico com diagnóstico
-- **WHEN** um bloqueio é classificado como impedimento técnico e referencia diagnóstico e evidência
-- **THEN** o relato é aceito e mapeado para `BLOCKED` com razão de espera `environment`, `dependency` ou `external`
+#### Scenario: Technical lock with diagnosis
+- **WHEN** a block is classified as technical impediment and reference diagnosis and evidence.
+- **THEN** the report is accepted and mapped to `BLOCKED` with waiting ratio `environment`, `dependency` or `external`.
 
-#### Scenario: Razão de espera incompatível
-- **WHEN** um bloqueio de falta de capacidade declara razão de espera `owner_input`
-- **THEN** o verificador rejeita o relato
+#### Scenario: Incompatible waiting ratio
+- **WHEN** a lack of capacity block declares waiting ratio `owner_input`
+- **THEN** the verifier rejects the report
 
-### Requirement: Verificação determinística e distribuída
-O repositório SHALL fornecer um verificador do registro de tentativas, sem dependências externas e sem gravar bytecode ao executar, coberto por testes com fixtures de simulação dos cenários T1–T4, e distribuí-lo pelo mecanismo de sincronização e pelas instruções de instalação existentes.
+### Requirement: Deterministic and distributed verification
+The repository SHALL provide a trial log checker, without external dependencies and without recording bytecode when running, covered by tests with simulation fixtures of the T1-T4 scenarios, and distribute it by the synchronisation mechanism and the existing installation instructions.
 
-#### Scenario: Fixtures de simulação
-- **WHEN** a suíte do repositório é executada
-- **THEN** as fixtures T1–T4 e os casos de não aprovação produzem os resultados esperados do verificador
+#### Scenario: Simulation Fixtures
+- **WHEN** repository suite is executed
+- **THEN** the T1–T4 fixtures and non-approval cases produce the expected results of the verifier
 
-#### Scenario: Distribuição sincronizada
-- **WHEN** o mecanismo de sincronização do plugin é executado
-- **THEN** o verificador e as referências de protocolo atualizadas aparecem na distribuição gerada sem diferenças pendentes
+#### Scenario: Synchronized distribution
+- **WHEN** the plugin sync engine runs
+- **THEN** the verifier and updated protocol references appear in the generated distribution without pending differences.
 
-#### Scenario: Execução sem bytecode
-- **WHEN** o verificador é executado no checkout
-- **THEN** nenhum diretório `__pycache__` é criado em `scripts/`
+#### Scenario: Execution without bytecode
+- **WHEN** verifier runs at checkout
+- **THEN** no directory `__pycache__` is created in `scripts/`

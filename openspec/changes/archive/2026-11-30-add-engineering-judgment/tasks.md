@@ -2,6 +2,6 @@
 
 ## 1. Integrar a skill
 
-- [x] 1.1 Criar `engineering-judgment` e carregá-la na sessão de entrega de `develop`.
-- [x] 1.2 Atualizar o catálogo, os inventários de teste e a documentação.
-- [x] 1.3 Validar a skill, a distribuição e as especificações.
+- [x] 1.1 Create `engineering-judgment` and load it into the `develop` delivery session.
+- [x] 1.2 Update the catalog, test inventories and documentation.
+- [x] 1.3 Validate skill, distribution and specifications.

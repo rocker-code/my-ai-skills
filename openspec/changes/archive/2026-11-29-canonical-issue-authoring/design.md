@@ -1,19 +1,19 @@
 ## Context
 
-As quatro entradas atuais distribuem cópias geradas de um protocolo Web. O instalador global enumera diretórios com `SKILL.md` e já remove links aposentados cuja propriedade consegue verificar.
+The four current entries distribute copies generated from a Web protocol. The global installer lists directories with `SKILL.md` and already removes retired links whose property you can verify.
 
 ## Goals / Non-Goals
 
-Permitir o mesmo fluxo de autoria com um conector Web ou a integração GitHub do CLI. Preservar as convenções de cada projeto e manter as etapas de solução no OpenSpec.
+Allow the same flow of authorship with a Web connector or GitHub integration of CLI. Preserve the conventions of each project and keep the solution steps in OpenSpec.
 
 ## Decisions
 
-- Usar `protocol/ISSUE_AUTHORING.md` como fonte única. Distribuir cópias geradas com as duas skills para instalação isolada e apontar os projetos Web diretamente para a fonte em `main`.
-- Deixar nas skills apenas a seleção e os passos próprios de criação ou refinamento. Concentrar no protocolo os requisitos comuns e as seções condicionais.
-- Usar linguagem de domínio, uma entrega verificável por issue e dependências explícitas, princípios observados em [to-tickets](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md), com [licença MIT](https://github.com/mattpocock/skills/blob/main/LICENSE). A redação é própria e o pacote segue usando OpenSpec para planejar a solução.
-- Reusar a seleção e limpeza verificável do instalador. Atualizar o teste de distribuição para cobrir o upgrade a partir de uma instalação com as duas entradas aposentadas.
+- Use `protocol/ISSUE_AUTHORING.md` as a single source. Distribute copies generated with the two skills for isolated installation and point web projects directly to the source in `main`.
+- Leave on the skills only the selection and own steps of creation or refinement. Concentrate on the protocol the common requirements and the conditional sections.
+- Use domain language, a checkable delivery by issue and explicit dependencies, principles observed in [to-tickets](https://github.com/mattpocock/skills/blob/main/skills/engineering/to-tickets/SKILL.md), with [license MIT](https://github.com/mattpocock/skills/blob/main/LICENSE). The writing is proper and the package follows using OpenSpec to plan the solution.
+- Reuse the installer's checkable selection and cleaning. Update the distribution test to cover the upgrade from an installation with both retired entries.
 
 ## Risks / Trade-offs
 
-- Configuração Web já copiada pode apontar para arquivos removidos. Publicar instruções completas para substituição após o merge.
-- Cópias geradas podem divergir. Conferir os bytes contra a fonte e a estabilidade de duas sincronizações.
+- Already copied web configuration can point to removed files. Publish full replacement instructions after merge.
+- Generated copies can diverge. Check bytes against source and stability of two synchronisations.

@@ -2,70 +2,70 @@
 
 ## ADDED Requirements
 
-### Requirement: Seleção implícita segura da raiz do checkout
-Para comandos sobre um checkout existente, o helper SHALL usar `--path` explícito quando fornecido; sem ele SHALL selecionar a raiz Git do worktree que contém o diretório corrente. MUST NOT selecionar outro checkout ou presumir que um subdiretório é a raiz.
+### Requirement: Safe implicit checkout root selection
+For commands on an existing checkout, the helper SHALL use explicit `--path` when provided; without it SHALL select the Git root of the worktree containing the current directory. MUST NOT select another checkout or assume that a subdirectory is the root.
 
-#### Scenario: Raiz e subdiretório de linked worktree
-- **WHEN** uma sessão executa `verify --session <id>` na raiz ou num subdiretório de seu linked worktree
-- **THEN** o helper verifica a mesma raiz canônica e a reserva desse worktree, sem consultar a reserva do checkout principal ou de outro linked worktree
+#### Scenario: Root and subdirectory of linked worktree
+- **WHEN** a session runs `verify --session <id>` at the root or in a subdirectory of its linked worktree
+- **THEN** the helper verifies the same canonical root and reserve of this worktree, without consulting the main checkout reservation or other linked worktree.
 
-#### Scenario: Caminho explícito prevalece e aceita espaços
-- **WHEN** uma sessão executa `verify --path <checkout com espaços> --session <id>` de outro diretório
-- **THEN** o helper verifica exclusivamente o checkout indicado e mantém a validação de repositório e owner
+#### Scenario: Explicit path prevails and accepts spaces
+- **WHEN** one session runs `verify --path <checkout com espaços> --session <id>` from another directory
+- **THEN** helper exclusively checks the specified checkout and maintains repository validation and owner
 
-#### Scenario: Diretório sem checkout e sem path
-- **WHEN** um comando para checkout existente é invocado fora de qualquer worktree Git sem `--path`
-- **THEN** a operação falha com código de uso ou identidade e indicação para informar `--path`, sem escolher checkout de outro projeto nem conceder posse
+#### Scenario: Directory without checkout and without path
+- **WHEN** an existing checkout command is invoked outside any Git worktree without `--path`
+- **THEN** the operation fails with usage code or identity and indication to inform `--path`, without choosing checkout of another project or granting ownership
 
-#### Scenario: Variáveis Git herdadas redirecionam descoberta implícita
-- **WHEN** o cwd é um checkout e o processo herda `GIT_DIR` ou `GIT_WORK_TREE` que apontam a outro checkout
-- **THEN** a resolução sem `--path` neutraliza o redirecionamento ou comprova que a raiz retornada contém o cwd físico; nunca verifica ou concede posse do checkout alheio
+#### Scenario: Inherited Git variables redirect implicit discovery
+- **WHEN** the cwd is a checkout and the process inherits `GIT_DIR` or `GIT_WORK_TREE` that point to another checkout
+- **THEN** the resolution without `--path` neutralizes redirection or proves that the returned root contains the physical cwd; never checks or grants possession of the checkout of others
 
-#### Scenario: Destino ausente não é inferido
-- **WHEN** `reserve --planned`, `cancel-planned` ou `mark-removed` omite o caminho de destino
-- **THEN** a operação exige `--path` e os parâmetros explícitos de repositório aplicáveis, sem inventar destino a partir do diretório corrente
+#### Scenario: Missing destination is not inferred
+- **WHEN** `reserve --planned`, `cancel-planned` or `mark-removed` omit the destination path
+- **THEN** the operation requires `--path` and the applicable explicit repository parameters without inventing destination from the current directory
 
-### Requirement: Resumo humano e JSON compatível da reserva
-O helper SHALL emitir por padrão resumo nativo legível do resultado, estado, owner, HEAD, digest e drift, com causa e próxima ação segura quando falhar. `--json` MUST manter campos, tipos e códigos anteriores em sucesso e erro, com stdout exclusivamente JSON válido. O resumo MUST NOT substituir o gate de `verify` por `status` nem imprimir inventário completo em todo `verify`.
+### Requirement: Human-readable and compatible JSON reservation summaries
+The helper SHALL issue by default a readable native summary of the result, state, owner, HEAD, digest and drift, with cause and next safe action when it fails. `--json` MUST maintain fields, types and previous codes in success and error, with exclusively valid stdout JSON. The summary MUST NOT replace the `verify` gate with `status` or print complete inventory at all `verify`.
 
-#### Scenario: Verificação humana bem-sucedida
-- **WHEN** o dono executa `verify --session <id>` sem `--json`
-- **THEN** a saída apresenta resultado, estado, owner, HEAD e digest completos, sem exigir pipe para filtrar o inventário
+#### Scenario: Human verification bem-sucedida
+- **WHEN** the owner executes `verify --session <id>` without `--json`
+- **THEN** the output presents results, status, owner, HEAD and digest complete, without requiring pipe to filter the inventory.
 
-#### Scenario: Recibo de geração e timestamp no resumo humano
-- **WHEN** o dono conclui `track-generated` com recibo e consulta a saída humana de `track-generated` ou `verify`
-- **THEN** os campos existentes `execution_ref`, `recorded_paths` quando presentes, e `last_verified_at` são legíveis sem perder o recibo necessário à auditoria; `--json` preserva campos, tipos e códigos atuais
+#### Scenario: Generation receipt and timestamp in human summary
+- **WHEN** the owner concludes `track-generated` with receipt and consultation of the human output of `track-generated` or `verify`
+- **THEN** the existing fields `execution_ref`, `recorded_paths` when present, and `last_verified_at` are readable without losing the receipt required for audit; `--json` preserves current fields, types and codes
 
-#### Scenario: Conflito, drift e falhas operacionais
-- **WHEN** há sessão alheia, drift, lock indisponível, registry inválido ou identidade divergente
-- **THEN** a saída legível apresenta causa, código distinto, owner ou caminhos envolvidos quando disponíveis e uma ação segura, sem mascarar a falha por formatação posterior
+#### Scenario: Conflict, drift and operational failures
+- **WHEN** there is other session, drift, lock unavailable, invalid registry or divergent identity
+- **THEN** the readable output has cause, distinct code, owner or paths involved when available and a safe action, without masking the failure by later formatting.
 
-#### Scenario: JSON de sucesso e erro
-- **WHEN** automação invoca o helper com `--json` em sucesso ou conflito
-- **THEN** stdout contém somente um objeto JSON parseável com os campos/tipos estáveis, dados de diagnóstico e exit code original
+#### Scenario: JSON success and error
+- **WHEN** automation invokes helper with `--json` in success or conflict
+- **THEN** stdout contains only one object JSON parseable with stable fields/types, diagnostic data and original exit code
 
-### Requirement: Resumos operacionais por comando
-Para `reconcile` o resumo SHALL expor `inventory.digest` completo; para `clean-generated` SHALL expor caminhos exatos, elegibilidade e motivos dos candidatos; para `list` SHALL expor as entradas de reserva com caminho e dono/estado.
+### Requirement: Operational summaries by command
+For `reconcile` the summary SHALL expose `inventory.digest` complete; for `clean-generated` it SHALL expose exact paths, eligibility and reasons of the candidates; for `list` it SHALL expose the reservation entries with path and owner/state.
 
-#### Scenario: Inventário para takeover
-- **WHEN** o operador executa `reconcile` sem `--json` para revisar um checkout antes de `--takeover`
-- **THEN** o resumo inclui o `inventory.digest` completo necessário ao argumento `--inventory-digest` e dados suficientes para revisar o inventário, sem confundi-lo com o digest de código do checkout; a verificação de takeover permanece condicionada à evidência externa de término e ao inventário refeito sob lock
+#### Scenario: Inventory for takeover
+- **WHEN** the operator performs `reconcile` without `--json` to review a checkout before `--takeover`
+- **THEN** the summary includes the complete `inventory.digest` necessary to the argument `--inventory-digest` and sufficient data to review the inventory, without confundi-lo with the checkout code digest; the takeover check remains conditioned to the external end evidence and the inventory redone under lock
 
-#### Scenario: Candidatos de limpeza
-- **WHEN** o operador executa `clean-generated` sem `--json` para selecionar arquivos
-- **THEN** o resumo lista cada caminho exato com elegibilidade e motivo de recusa, e não autoriza `--apply` sem seleção, posse, recibo e motivo exigidos
+#### Scenario: Cleaning candidates
+- **WHEN** operator performs `clean-generated` without `--json` to select files
+- **THEN** the abstract lists each exact path with eligibility and reason for refusal, and does not authorize `--apply` without selection, possession, receipt and motive required.
 
-#### Scenario: Lista de reservas
-- **WHEN** o operador executa `list --repository <checkout>` sem `--json`
-- **THEN** o resumo apresenta cada reserva com caminho, issue, branch, estado e dono, inclusive lista vazia legível, sem conceder posse
+#### Scenario: List of reservations
+- **WHEN** the operator performs `list --repository <checkout>` without `--json`
+- **THEN** the summary presents each reservation with path, issue, branch, state and owner, including readable empty list, without granting ownership of the property.
 
-### Requirement: Identidade do chamador permanece explícita
-Comandos que exigem `--session` SHALL obter a identidade do chamador por argumento explícito; o helper MUST NOT inferir sessão do owner registrado, mesmo quando houver exatamente uma reserva ativa. Handoff e takeover MUST manter exigências próprias de identidade/evidência.
+### Requirement: Caller identity remains explicit
+Commands that require `--session` SHALL obtain the identity of the caller by explicit argument; the helper MUST NOT infer session of the registered owner, even when there is exactly an active reservation. Handoff and takeover MUST maintain their own requirements of identity/evidence.
 
-#### Scenario: Sessão omitida ou alheia
-- **WHEN** alguém executa `verify` sem sessão ou com sessão diferente do dono
-- **THEN** a ausência recebe erro de uso e a sessão alheia recebe conflito, sem registrar recibo para qualquer uma delas
+#### Scenario: Session omitted or otherwise
+- **WHEN** someone performs `verify` without session or with session different from the owner
+- **THEN** the absence receives error of use and the other session receives conflict, without registering receipt for any of them.
 
-#### Scenario: Handoff após checkpoint
-- **WHEN** o dono verifica, escreve, faz checkpoint e transfere explicitamente para a próxima sessão
-- **THEN** a sessão antiga perde autorização e a nova pode verificar o checkout, conservando os mesmos invariantes de estado e drift
+#### Scenario: Handoff after checkpoint
+- **WHEN** the owner checks, writes, checkspoints and transfers explicitly to the next session
+- **THEN** the old session loses authorization and the new can check out, keeping the same status invariants and drift

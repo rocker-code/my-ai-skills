@@ -2,227 +2,227 @@
 
 ## Purpose
 
-Garantir que, entre participantes cooperantes do workflow, exista no máximo um writer por checkout, que mudanças externas sejam detectadas antes da próxima mutação e que retomadas e limpezas preservem trabalho parcial e arquivos desconhecidos, usando o registry local definido no protocolo de worktrees.
+Ensure that, among cooperative workflow participants, there is a maximum of one writer per checkout, that external changes are detected before the next mutation and that resumes and cleanings preserve partial work and unknown files, using the local registry defined in the worktree protocol.
 
 ## ADDED Requirements
 
-### Requirement: Registry local único com acesso serializado
-O helper SHALL usar exclusivamente o registry `ai-workflow/worktrees.json` no Git common dir do repositório, criando-o quando ausente. Toda leitura-modificação-escrita MUST ocorrer sob lock exclusivo comum a todos os worktrees e gravar o arquivo de forma atômica. Se a exclusividade não puder ser estabelecida, o helper MUST falhar sem alterar o registry nem conceder posse.
+### Requirement: Single local registry with serialized access
+O helper SHALL only use register `ai-workflow/worktrees.json` in the repository Git common dir, criando-o when absent. All reading-modification-writing MUST occur under unique lock common to all workstrees and save the file atomicly. If exclusivity cannot be established, helper MUST fail without altering registration or granting possession.
 
 #### Scenario: Registry materializado no Git common dir
-- **WHEN** o coordenador planeja um novo worktree auxiliar de um repositório sem registry
-- **THEN** o registry é criado em `<git-common-dir>/ai-workflow/worktrees.json`, fora da árvore rastreada, com identidade do repositório e a entrada `RESERVED` do caminho planejado; checkout preexistente sem entrada não recebe posse direta
+- **WHEN** the coordinator plans a new auxiliary worktree of a repository without registration
+- **THEN** the registry is created in `<git-common-dir>/ai-workflow/worktrees.json`, outside the tree tracked, with repository identity and the `RESERVED` entry of the path planned; pre-existing checkout without entry does not receive direct possession
 
-#### Scenario: Lock indisponível
-- **WHEN** outro processo mantém o lock além do tempo de espera ou o mecanismo de lock não existe na plataforma
-- **THEN** o comando termina com código de lock indisponível e o registry permanece byte a byte inalterado
+#### Scenario: Lock unavailable
+- **WHEN** another process keeps the lock beyond the waiting time or the lock mechanism does not exist on the platform
+- **THEN** the command ends with unavailable lock code and the registry remains byte to byte unchanged
 
-#### Scenario: Registry corrompido
-- **WHEN** o registry existe mas não é JSON válido no esquema esperado
-- **THEN** o helper recusa mutações, preserva o arquivo e orienta a reconstrução verificada
+#### Scenario: Registry corrupted
+- **WHEN** register exists but is not JSON valid in expected schema
+- **THEN** the helper refuses mutations, preserves the file and guides the reconstruction verified.
 
-### Requirement: Reserva exclusiva de escrita
-O helper SHALL conceder posse ativa de um checkout a no máximo uma sessão. Uma reserva MUST registrar repositório, issue, branch, caminho, base, dono, lifecycle, baseline de código e horário. Sessão/run MUST seguir os IDs seguros de `workflow-event`. Outra sessão MUST receber conflito com o dono atual; a mesma issue MUST NOT ter duas entradas não removidas em caminhos distintos.
+### Requirement: Exclusive write reservation
+The helper SHALL grant active possession of a checkout at maximum one session. A reservation MUST register repository, issue, branch, path, base, owner, lifecycle, code and time baseline. Session/run MUST follow `workflow-event` safe IDs. Another session MUST receive conflict with the current owner; the same issue MUST NOT have two entries not removed in different paths.
 
 #### Scenario: Dois writers disputam o mesmo checkout
-- **WHEN** duas sessões cooperantes executam a reserva do mesmo checkout ao mesmo tempo
-- **THEN** exatamente uma recebe posse e a outra recebe código de conflito com o dono vencedor, sem posse simultânea
+- **WHEN** two cooperative sessions perform the same checkout reservation at the same time
+- **THEN** exactly one gets possession and the other gets conflict code with the winning owner, without simultaneous possession
 
-#### Scenario: Campos do dono registrado
-- **WHEN** uma sessão reserva um checkout com run, etapa e `--owner-pid` opcional
-- **THEN** owner registra sessão, run, etapa, host e somente o PID explicitamente fornecido; branch, caminho absoluto, base, issue e baseline ficam no registry
+#### Scenario: Fields of registered owner
+- **WHEN** one session book a checkout with run, step and `--owner-pid` optional
+- **THEN** owner registers session, run, step, host and only PID explicitly provided; branch, absolute path, base, issue and baseline stay in registry
 
-#### Scenario: Reserva idempotente do próprio dono
-- **WHEN** a sessão que já é dona repete a reserva sem mudança externa
-- **THEN** a reserva é confirmada sem criar segunda entrada
+#### Scenario: Idempotent reserve of the owner himself
+- **WHEN** the session that already owns repeats the reservation without external change
+- **THEN** reserve is confirmed without creating second entry
 
-#### Scenario: Reserva planejada antes da criação
-- **WHEN** o coordenador reserva um caminho ainda inexistente com `--planned --repository <checkout existente>` antes de `git worktree add`
-- **THEN** identidade e lock vêm do checkout existente, o caminho planejado recebe estado `RESERVED` sem baseline e sem chamadas Git nele, e somente a mesma sessão/run pode ativá-lo após criação/verificação da branch; ausência de `--repository` é erro de uso
+#### Scenario: Reserve planned before creation
+- **WHEN** the coordinator reserves a still nonexistent path with `--planned --repository <checkout existente>` before `git worktree add`
+- **THEN** identity and lock come from existing checkout, the planned path gets `RESERVED` state without baseline and without Git calls on it, and only the same session/run can activate it after branch creation/verification; absence of `--repository` is usage error
 
-#### Scenario: Git worktree add falha sem criar destino
-- **WHEN** o dono da reserva `RESERVED` informa `cancel-planned --session --run --repository <checkout existente> --reason <motivo>` e o destino não existe nem aparece em `git worktree list --porcelain`
-- **THEN** sob lock a entrada passa a `REMOVED` com motivo no histórico, sem acessar Git no destino nem excluir arquivos
+#### Scenario: Git worktree add failure without creating destination
+- **WHEN** the owner of the reservation `RESERVED` informs `cancel-planned --session --run --repository <checkout existente> --reason <motivo>` and the destination does not exist or appears in `git worktree list --porcelain`
+- **THEN** under lock the input passes to `REMOVED` with motive in history, without accessing Git in destination or deleting files
 
-#### Scenario: Cancelamento de criação parcial ou por outro dono
-- **WHEN** o destino existe, figura no inventário Git, a entrada já foi ativada ou sessão/run não correspondem ao dono `RESERVED`
-- **THEN** `cancel-planned` recusa a operação sem remover worktree, diretório ou entrada; a criação parcial precisa de inspeção manual
+#### Scenario: Cancellation of partial breeding or other owner
+- **WHEN** the destination exists, figure in Git inventory, the input has already been activated or session/run do not match the owner `RESERVED`
+- **THEN** `cancel-planned` refuses operation without removing worktree, directory or input; partial creation requires manual inspection
 
-#### Scenario: Identificadores incompatíveis ou issue duplicada
-- **WHEN** sessão/run não obedece ao padrão seguro ou outra entrada não removida já usa a mesma issue em outro caminho
-- **THEN** a primeira reserva falha por uso inválido, ou a segunda por conflito com indicação do caminho existente, sem conceder posse
+#### Scenario: Identifiers incompatible or duplicated
+- **WHEN** session/run does not follow the safe pattern or other unremoved input already uses the same issue in another path
+- **THEN** the first reservation fails by invalid use, or the second by conflict with indication of the existing path, without granting ownership
 
-### Requirement: API canônica versionada de estado de código
-O módulo `worktree_registry.py` SHALL expor `FINGERPRINT_VERSION`, `SAFE_ID`, `is_known_generated`, `code_state(checkout, *, exclude_paths=(), include_ignored=())` e `drift_report(baseline, current, *, checkout)`. O estado SHALL conter HEAD, digest `sha256:v1:<hex>` e entradas por caminho com XY, conteúdo e índice; gerados são separados. O digest MUST incluir blobs/modos/estágios do índice; mudanças incompatíveis MUST usar nova versão. O relatório MUST comparar entradas completas.
+### Requirement: Versioned canonical code state API
+The `worktree_registry.py` module SHALL display `FINGERPRINT_VERSION`, `SAFE_ID`, `is_known_generated`, `code_state(checkout, *, exclude_paths=(), include_ignored=())` and `drift_report(baseline, current, *, checkout)`. The status SHALL contain HEAD, digest `sha256:v1:<hex>` and entries by way with XY, content and index; generated are separated. The digest MUST include blobs/modes/stages of the index; incompatible changes MUST be used in a new version. The report MUST compare complete entries.
 
-#### Scenario: Alteração staged com working tree e XY iguais
-- **WHEN** o blob ou modo de um caminho no índice é alterado mas HEAD, XY e conteúdo atual da working tree permanecem iguais
-- **THEN** o digest muda e o relatório inclui esse caminho
+#### Scenario: Change staged with working tree and XY equal
+- **WHEN** the blob or mode of a path in the index is changed but HEAD, XY and current content of the working tree remain equal
+- **THEN** the digest changes and the report includes this path
 
-#### Scenario: Exclusões, configuração ignorada e gerados
-- **WHEN** um relatório de teste é excluído, uma configuração ignorada é declarada e apenas um bytecode conhecido aparece
-- **THEN** o relatório e o bytecode não alteram o digest, a configuração declarada entra na entrada por caminho e seu hash afeta o digest, e os gerados são reportados separadamente
+#### Scenario: Exclusions, ignored and generated configuration
+- **WHEN** a test report is deleted, an ignored configuration is declared and only a known bytecode appears
+- **THEN** the report and bytecode do not change the digest, the declared configuration enters the input by path and its hash affects the digest, and the generated are reported separately
 
-### Requirement: Identidade verificada antes de mutação
-Antes de escrita, teste com efeitos, commit ou push, o participante SHALL verificar caminho, repositório, branch, HEAD, digest e dono contra a reserva. Divergência MUST impedir a mutação e informar o que divergiu. Toda inspeção Git do helper MUST desabilitar locks opcionais, sem escrever índice ou refs.
+### Requirement: Identity verified before mutation
+Before writing, testing with effects, commit or push, the participant SHALL check path, repository, branch, HEAD, digest and owner against the reservation. Divergence MUST prevent the mutation and inform what differed. Every Git inspection of the helper MUST disable optional locks without writing index or refs.
 
-#### Scenario: Branch ou repositório diferente
-- **WHEN** o checkout está em outra branch ou o remote não corresponde à identidade registrada
-- **THEN** a verificação falha com código de identidade divergente e nenhuma mutação é autorizada
+#### Scenario: Different branch or repository
+- **WHEN** checkout is in another branch or remote does not match registered identity
+- **THEN** verification fails with divergent identity code and no mutation is allowed
 
-#### Scenario: Sessão que não é dona
-- **WHEN** uma sessão diferente do dono registrado pede verificação para escrever
-- **THEN** a verificação falha com conflito de posse
+#### Scenario: Session that does not own
+- **WHEN** a different session from registered owner asks check to write
+- **THEN** verification fails with conflict of ownership
 
-#### Scenario: Inspeção sem lock do índice e contrato JSON
-- **WHEN** `status --json` ou `verify --json` inspeciona o checkout e o dono pode executar `git add` em paralelo
-- **THEN** chamadas Git usam `--no-optional-locks` e `GIT_OPTIONAL_LOCKS=0`, e a resposta contém os campos estáveis de posse, estado de código, drift e classificação de caminhos
+#### Scenario: Inspection without an index lock and JSON contract
+- **WHEN** `status --json` or `verify --json` inspects the checkout and the owner can run `git add` in parallel
+- **THEN** Git calls use `--no-optional-locks` and `GIT_OPTIONAL_LOCKS=0`, and the answer contains stable fields of ownership, code status, drift and path classification
 
-### Requirement: Respostas JSON consumíveis pelo orquestrador
-O helper SHALL manter em `status`, `verify` e `reserve` com `--json`, inclusive erros 3/4/6, as chaves `ok`, `exit_code`, `error`, `path`, `issue_url`, `branch`, `state`, `owner`, `head`, `digest`, `drift`, `generated_paths`, `unknown_untracked_paths`, `last_verified_at`. O relatório de drift SHALL conter `head_before`, `head_after`, `commits`, `diverged`, `committed_paths`, `changed_paths` e `detected_at`.
+### Requirement: JSON responses consumable by the orchestrator
+The helper SHALL keep in `status`, `verify` and `reserve` with `--json`, including errors 3/4/6, keys `ok`, `exit_code`, `error`, `path`, `issue_url`, `branch`, `state`, `owner`, `head`, `digest`, `drift`, `generated_paths`, `unknown_untracked_paths`, `last_verified_at`. The drift report SHALL contain `head_before`, `head_after`, `commits`, `diverged`, `committed_paths`, `changed_paths` and `detected_at`.
 
-#### Scenario: Drift no formato estável
-- **WHEN** `reserve --json` detecta drift em checkout sem dono
-- **THEN** retorna exit 4 e campos de estado, dono nulo e relatório com commits/caminhos alterados
+#### Scenario: Stable format drift
+- **WHEN** `reserve --json` detects drift in a checkout without an owner
+- **THEN** returns exit 4 and status fields, null owner and report with changed commits/paths
 
-### Requirement: Alteração externa detectada e distinguida de escrita própria
-O helper SHALL comparar HEAD/digest com o baseline, inclusive sem dono em entradas liberadas. `verify` SHALL persistir drift ou recibo do dono/baseline. `checkpoint` SHALL exigir recibo válido, dono/identidade iguais e nenhum drift detectado, gravando o novo baseline após escrita. Drift detectado MUST suspender mutações até aceite explícito com motivo/histórico. `release` SHALL exigir igualdade com o checkpoint, sem absorver diferença. Autoria entre verify e checkpoint não é comprovável.
+### Requirement: Detect external changes and distinguish them from owned writes
+The helper SHALL compare HEAD/digest with the baseline, including no owner in released entries. `verify` SHALL persist drift or receipt from the owner/baseline. `checkpoint` SHALL require valid receipt, equal owner/identity and no drift detected, recording the new baseline after writing. Drift detected MUST suspend mutations until accepted explicitly with reason/historically. `release` SHALL require equality with the checkpoint, without absorbing difference. Authorship between verify and checkpoint is not feasible.
 
 #### Scenario: Commit externo altera HEAD
-- **WHEN** outro agente cria commit na branch reservada depois do último checkpoint
-- **THEN** a próxima verificação falha com código de drift, lista o intervalo de commits e os caminhos alterados, e checkpoint ou nova verificação continuam recusados até o dono reconciliar explicitamente
+- **WHEN** another agent creates commit in the reserved branch after last checkpoint
+- **THEN** the next scan fails with drift code, lists the commit range and changed paths, and checkpoint or new checkout remains refused until the owner explicitly reconciles
 
-#### Scenario: Escrita própria registrada
-- **WHEN** o dono verifica, altera um arquivo e registra checkpoint
-- **THEN** a verificação seguinte passa e não reporta alteração externa
+#### Scenario: Registered own writing
+- **WHEN** owner checks, changes file and register checkpoint
+- **THEN** the following check passes and does not report external change
 
-#### Scenario: Drift já detectado não é escrita própria
-- **WHEN** `verify` detecta diferença do baseline e o dono tenta `checkpoint`
-- **THEN** checkpoint é recusado até aceite explícito do drift, mesmo que a sessão se declare autora
+#### Scenario: Drift already detected is not its own writing
+- **WHEN** `verify` detects baseline difference and the owner tries `checkpoint`
+- **THEN** checkpoint is refused until explicitly accepted drift, even if the session declares itself author
 
-#### Scenario: Release após escrita própria
-- **WHEN** o dono escreve após `verify` e tenta `release` sem checkpoint
-- **THEN** release falha com drift e não troca dono nem baseline; após um checkpoint feito antes de detectar drift, release com baseline igual ao estado atual passa
+#### Scenario: Release after own writing
+- **WHEN** the owner writes after `verify` and tries `release` without checkpoint
+- **THEN** release fails with drift and does not exchange owner or baseline; after a checkpoint done before detecting drift, release with baseline equal to the current state passes
 
-#### Scenario: Release, mudança externa e reserva de outro writer
-- **WHEN** uma reserva é liberada em `WAITING`, outro agente faz commit ou edição, e nova sessão tenta `reserve`
-- **THEN** a reserva falha com drift e relatório sem assumir posse; somente `--accept-external --reason` explícitos registram o aceite/histórico e permitem assumir com novo baseline
+#### Scenario: Release, external change and reserve of another writer
+- **WHEN** one reservation is released in `WAITING`, another agent commits or edits, and new session tries `reserve`
+- **THEN** the reserve fails with drift and report without taking possession; only explicit `--accept-external --reason` record the acceptance/historical and allow to take over with new baseline.
 
-#### Scenario: Arquivo gerado conhecido não é drift
-- **WHEN** apenas arquivos gerados conhecidos surgem após o checkpoint
-- **THEN** a verificação passa e os reporta separadamente como gerados
+#### Scenario: Known generated file is not drift
+- **WHEN** only known generated files appear after checkpoint
+- **THEN** the verification passes and reports them separately as generated
 
-### Requirement: Transferência explícita de posse entre sessões
-O helper SHALL transferir a posse de um checkout de uma sessão para outra de forma atômica, somente quando a sessão de origem é a dona atual e o estado verificado não tem drift. A transferência MUST manter caminho, branch, HEAD, trabalho parcial e histórico da entrada; após ela, a sessão anterior MUST perder a autorização de escrita.
+### Requirement: Explicit ownership transfer between sessions
+The helper SHALL transfer the possession of a checkout from one session to another in an atomic way, only when the original session is the current owner and the verified state has no drift. The transfer MUST maintain path, branch, HEAD, partial and historical work of the entry; after it, the previous session MUST lose the written authorization.
 
-#### Scenario: Planejamento transfere para Apply
-- **WHEN** a sessão de planejamento transfere para a sessão de Apply o checkout com commit de proposta e diff parcial
-- **THEN** a sessão de Apply verifica com sucesso o mesmo caminho/branch/HEAD/diff, e a sessão de planejamento passa a receber conflito de posse
+#### Scenario: Planning Transfers to Apply
+- **WHEN** the planning session transfers to the Apply session the checkout with proposal commit and partial diff
+- **THEN** the Apply session successfully checks the same path/branch/HEAD/diff, and the planning session starts to receive ownership conflict
 
-#### Scenario: Transferência por quem não é dono
-- **WHEN** uma sessão sem posse tenta transferir o checkout
-- **THEN** a transferência é recusada e o registry não muda
+#### Scenario: Transfer by non-owner
+- **WHEN** a session without ownership tries to transfer checkout
+- **THEN** transfer is refused and registry does not change
 
-### Requirement: Retomada e reconstrução sem tomada de posse por idade
-O helper SHALL reconstruir entrada ausente/incompleta do Git real em `RECOVERY_REQUIRED`, com `owner=null` significando posse desconhecida, sem alterar arquivos. Baseline observado nesse estado MUST NOT autorizar `reserve`, `verify`, `checkpoint`, `release`, `handoff`, aceite de drift ou limpeza aplicada. SHALL expor inventário de worktrees/branch/HEAD/estado/diff/caminhos desconhecidos e digest para revisão. Idade MUST NOT autorizar posse.
+### Requirement: Resume and reconstruction without ownership takeover based on age
+The helper SHALL rebuild absent/incomplete Git entry in `RECOVERY_REQUIRED`, with `owner=null` meaning unknown possession, without changing files. Baseline observed in this state MUST NOT authorize `reserve`, `verify`, `checkpoint`, `release`, `handoff`, accepted drift or applied cleaning. SHALL expose inventory of worktrees/branch/HEAD/state/diff/paths unknown and digest for review. Age MUST NOT authorize possession.
 
-#### Scenario: Writer interrompido e registry perdido
-- **WHEN** o registry desaparece após um writer deixar diff parcial
-- **THEN** a reconstrução registra branch, HEAD e fingerprint reais, `owner=null` e estado `RECOVERY_REQUIRED`, e o diff permanece intacto sem conceder posse
+#### Scenario: Interrupted writer and lost registry
+- **WHEN** register disappears after a writer leaves partial diff
+- **THEN** the reconstruction records branch, HEAD and real fingerprint, `owner=null` and state `RECOVERY_REQUIRED`, and diff remains intact without granting ownership.
 
-#### Scenario: Registry perdido enquanto writer anterior segue vivo sem PID registrado
-- **WHEN** um writer ainda atua no checkout, o registry desaparece, e outra sessão tenta `reconcile` seguido de `reserve` (inclusive com `--accept-external --reason`)
-- **THEN** o checkout fica em `RECOVERY_REQUIRED` e a nova sessão recebe conflito, sem posse ou absorção de diff; o operador deve comprovar o término fora do helper antes de retomar
+#### Scenario: Registry lost while previous writer continues alive without PID registered
+- **WHEN** a writer still acts on checkout, the registry disappears, and another session tries `reconcile` followed by `reserve` (including with `--accept-external --reason`)
+- **THEN** checkout is in `RECOVERY_REQUIRED` and the new session receives conflict, without ownership or absorption of diff; the operator must prove the termination outside the helper before resuming
 
-#### Scenario: Entrada incompleta não é checkout livre
-- **WHEN** uma entrada de registry perde campos obrigatórios e a sessão nova tenta reservá-la
-- **THEN** `reconcile` preserva os dados recuperáveis e a bloqueia em `RECOVERY_REQUIRED`, sem substituir silenciosamente o dono por uma entrada `WAITING`
+#### Scenario: Incomplete entry is not free checkout
+- **WHEN** a registry entry loses required fields and the new session tries to reserve it
+- **THEN** `reconcile` preserves recoverable data and blocks it in `RECOVERY_REQUIRED` without silently replacing the owner with an input `WAITING`
 
-### Requirement: Takeover condicionado a término e inventário revisados
-Takeover MUST exigir dono anterior esperado (ou `unknown` se perdido), referência a evidência externa de término revisada pelo coordenador/operador e digest do inventário revisado, refeito sob lock. PID anterior explicitamente fornecido ainda vivo no mesmo host MUST impedir takeover; ausência de PID ou idade não substitui evidência. Sem evidência confiável, manter bloqueio. O helper não autentica a referência nem impede writers externos não cooperantes.
+### Requirement: Takeover requires verified termination and reviewed inventory
+Takeover MUST require the expected previous owner (or `unknown` if lost), a reference to external termination evidence reviewed by the coordinator or operator, and the digest of the reviewed inventory recomputed under lock. An explicitly supplied previous PID that is still alive on the same host MUST block takeover. A missing PID or elapsed time is no substitute for evidence. Keep the operation blocked without reliable evidence. The helper neither authenticates the reference nor prevents non-cooperative external writers.
 
-#### Scenario: Reserva antiga sem evidência ou inventário revisado
-- **WHEN** outra sessão tenta assumir uma reserva antiga sem dono anterior esperado, evidência de término revisada ou digest de inventário atual
-- **THEN** a tomada é recusada independentemente da idade
+#### Scenario: Old reserve without evidence or revised inventory
+- **WHEN** another session tries to assume an old reserve without previous expected owner, proof of revised termination or current inventory digest
+- **THEN** the take is refused regardless of age
 
-#### Scenario: Retomada depois de término e inventário revisados
-- **WHEN** a sessão nova informa o dono anterior esperado (ou `unknown` no registry perdido), referência à evidência externa de término revisada, digest do inventário revisado, e não há PID anterior registrado vivo no mesmo host
-- **THEN** o helper refaz inventário sob lock, concede posse somente se o digest ainda corresponder, registra motivo/evidência e baseline no histórico e preserva o diff; inventário alterado impede a tomada
+#### Scenario: Resumed after finished and revised inventory
+- **WHEN** the new session informs the previous expected owner (or `unknown` in the lost registry), reference to external evidence of revised termination, digest of the revised inventory, and there is no previous PID recorded alive in the same host
+- **THEN** the helper remakes inventory under lock, grants possession only if the digest still matches, records motive/evidence and baseline in the history and preserves diff; altered inventory prevents the take
 
-#### Scenario: PID explícito ainda vivo
-- **WHEN** a reserva registrou `--owner-pid` de um worker ainda vivo no mesmo host e outra sessão apresenta evidência de término
-- **THEN** o takeover é recusado sem apagar trabalho nem inferir que o processo do CLI efêmero é o worker
+#### Scenario: PID explicit still alive
+- **WHEN** the reserve registered `--owner-pid` of a worker still alive in the same host and another session presents evidence of termination.
+- **THEN** the takeover is refused without deleting work or inferring that the process of the ephemeral CLI is the worker
 
-### Requirement: Arquivos gerados conhecidos separados de trabalho do usuário
-O helper SHALL classificar não rastreados/ignorados como gerados (`__pycache__/`, `*.pyc`, `*.pyo`) ou desconhecidos e listar elegíveis/recusados com razões. Nome e magic header MUST NOT autorizar exclusão sem registro verificável de execução cooperante; bytecode manual, preexistente ou sem registro MUST permanecer.
+### Requirement: Separate known generated files from user work
+The helper SHALL classify untraceable/ignored as generated (`__pycache__/`, `*.pyc`, `*.pyo`) or unknown and list eligible/refused with reasons. Name and magic header MUST NOT authorize exclusion without verifiable record of cooperative execution; manual bytecode, preexisting or without registration MUST remain.
 
-#### Scenario: Bytecode válido preexistente ou criado manualmente
-- **WHEN** `scripts/__pycache__/user.pyc` já existia antes do comando cooperante ou foi criado fora de `track-generated`, com magic header válido, e o dono o seleciona para limpeza
-- **THEN** a listagem indica ausência de proveniência e `--apply` recusa removê-lo, preservando também arquivos desconhecidos e diff parcial
+#### Scenario: Valid Bytecode pre-existing or manually created
+- **WHEN** `scripts/__pycache__/user.pyc` already existed before the cooperative command or was created outside `track-generated`, with valid magic header, and the owner selects it for cleaning
+- **THEN** the listing indicates absence of provenance and `--apply` refuses to remove it, also preserving unknown files and partial diff
 
-#### Scenario: Nome pyc sem origem verificável
-- **WHEN** um arquivo `*.pyc` contém bytes arbitrários ou magic header não reconhecido, ou o dono pede `--apply` sem caminhos exatos ou motivo
-- **THEN** nada desse arquivo é removido, mesmo que tenha sido classificado como gerado pelo nome
+#### Scenario: Pyc name without verifiable origin
+- **WHEN** a `*.pyc` file contains arbitrary bytes or unrecognized magic header, or the owner asks `--apply` without exact paths or motive
+- **THEN** none of this file is removed, even if it has been classified as generated by the name
 
-### Requirement: Proveniência opt-in de bytecode gerado durante execução cooperante
-`track-generated --session -- <command>` SHALL verificar dono/identidade/baseline e recibo `verified_for`, observar bytecode antes/depois da execução cooperante bem-sucedida e só registrar candidatos novos com magic header reconhecido. MUST NOT publicar proveniência se comando, snapshot, verificação ou checkpoint falhar, ou se filhos conhecidos ainda executarem. Snapshots não provam ausência de writers externos não cooperantes.
+### Requirement: Opt-in provenance for bytecode generated during cooperative execution
+`track-generated --session -- <command>` SHALL check owner/identity/baseline and receipt `verified_for`, observe bytecode before/after cooperative execution bem-sucedida and only register new candidates with recognized magic header. MUST NOT publish provenance if command, snapshot, checkpoint or checkpoint fails, or if known children still run. Snapshots do not prove absence of non-cooperative external writers.
 
-#### Scenario: Execução cooperante com bytecode novo e efeitos rastreados
-- **WHEN** o dono verifica e executa `track-generated --session -- <command>` com comando cooperante bem-sucedido que altera código rastreado e cria `scripts/__pycache__/x.pyc`, sem subprocesso pendente
-- **THEN** o wrapper observa bytecode regular não rastreado/não staged em caminhos seguros, sem varrer árvores ignoradas alheias, faz checkpoint dos efeitos, registra `x.pyc` sob lock e uma verificação posterior pode passar; bytecode válido existente antes não recebe registro
+#### Scenario: Cooperative execution with new bytecode and tracked effects
+- **WHEN** the owner checks and executes `track-generated --session -- <command>` with cooperative command bem-sucedido that changes code tracked and creates `scripts/__pycache__/x.pyc`, without pending subprocess
+- **THEN** the wrapper observes regular bytecode untraced/not staged on safe paths, without sweeping ignored trees others, checkpoints the effects, registers `x.pyc` under lock and a later check can pass; valid bytecode existing before does not receive registration.
 
-#### Scenario: Comando falha ou deixa filho executando
-- **WHEN** o comando falha, snapshot falha ou há processo filho conhecido ainda ativo após o comando principal
-- **THEN** nenhum candidato desse comando recebe proveniência, nenhum snapshot posterior ocorre com filho ativo, e os efeitos já presentes exigem inspeção/checkpoint ou reconciliação antes de nova execução
+#### Scenario: Command fails or lets child run
+- **WHEN** command fails, snapshot fails or there is known child process still active after main command
+- **THEN** no candidate of this command receives provenance, no subsequent snapshot occurs with active child, and the effects already present require inspection/checkpoint or reconciliation before new execution
 
-### Requirement: Registro limitado de proveniência de bytecode
-Antes de publicar candidatos, o helper MUST revalidar posse/identidade/ausência de drift e persistir checkpoint e proveniência juntos sob lock. Registros SHALL ser limitados a 256 por entrada, conter hash/metadados/referência de execução e MUST NOT conter argumentos ou secrets. Troca de dono, recuperação e aceite de drift MUST invalidá-los; MUST NOT reconstituí-los por nome ou header.
+### Requirement: Bounded recording of bytecode provenance
+Before publishing candidates, the helper MUST revalidate possession/identity/absence of drift and persist checkpoint and provenance together under lock. Records SHALL be limited to 256 per entry, contain hash/metadata/execution reference and MUST NOT contain arguments or secrets. Owner exchange, recovery and acceptance of drift MUST be invalidated; it MUST NOT reconstitute them by name or header.
 
-#### Scenario: Capacidade do registro excedida
-- **WHEN** a execução produz mais candidatos do que cabem no limite de 256 registros por checkout
-- **THEN** não se publica registro parcial nem se autoriza limpeza dos candidatos excedentes
+#### Scenario: Ability of the exceeded record
+- **WHEN** the execution produces more candidates than they fit in the limit of 256 records per checkout.
+- **THEN** partial registration is not published and the excess candidates are not cleared.
 
-#### Scenario: Registro sem dados do comando
-- **WHEN** um comando cooperante recebe argumentos sensíveis e gera bytecode novo
-- **THEN** o registry contém somente caminho, hash completo, metadados `lstat` (dev/ino/uid/mode/size/mtime_ns/ctime_ns), sessão/run e referência aleatória; comando, argumentos, ambiente e output não são persistidos
+#### Scenario: Log without command data
+- **WHEN** a cooperative command receives sensitive arguments and generates new bytecode
+- **THEN** the registry contains only path, complete hash, metadata `lstat` (dev/ino/uid/mode/size/mtime_ns/ctime_ns), session/run and random reference; command, arguments, environment and output are not persisted
 
-### Requirement: Limpeza aplicada verificada e restrita ao selecionado
-`clean-generated --apply` MUST exigir dono, caminhos exatos, motivo e `verified_for` atual; sob lock MUST revalidar identidade, HEAD/digest e ausência de drift. Somente arquivo regular não rastreado/não staged com registro da sessão/run dona atual, hash/metadados coincidentes e magic header reconhecido MAY ser removido; após removê-lo, SHALL invalidar seu registro. Sem registro coincidente, MUST permanecer list-only.
+### Requirement: Verified cleanup limited to the selected files
+`clean-generated --apply` MUST require the owner, the exact paths, a reason, and current `verified_for` evidence. Under lock, it MUST revalidate identity, HEAD and digest, and confirm there is no drift. Only an untracked, unstaged regular file MAY be removed, and only with a record owned by the current session and run, matching hash and metadata, and a recognized magic header. After removal, it SHALL invalidate the record. Without a matching record, the command MUST stay in list-only mode.
 
-#### Scenario: Bytecode gerado comprovado pela execução cooperante
-- **WHEN** o checkout contém `scripts/__pycache__/x.pyc` novo registrado por `track-generated`, um arquivo novo desconhecido, bytecode válido manual e alteração rastreada já no checkpoint, e o dono verifica, seleciona somente `x.pyc` com motivo
-- **THEN** somente `x.pyc` idêntico ao registro é removido e o registro invalidado; o bytecode manual, arquivo desconhecido e alteração rastreada permanecem; só `__pycache__` vazio após remoção própria pode ser removido
+#### Scenario: Bytecode generated proven by cooperative execution
+- **WHEN** the checkout contains `scripts/__pycache__/x.pyc` new registered by `track-generated`, a new file unknown, bytecode valid manual and change tracked already at checkpoint, and the owner checks, selects only `x.pyc` with motive
+- **THEN** only `x.pyc` identical to the record is removed and invalidated record; manual bytecode, unknown file and tracked change remain; only `__pycache__` empty after own removal can be removed
 
-#### Scenario: Drift ou verificação inválida antes da limpeza
-- **WHEN** houve drift persistido/novo, recibo de verify ausente/obsoleto, mudança de identidade ou de dono antes de `--apply`
-- **THEN** a verificação refeita sob lock impede qualquer remoção e relata a divergência
+#### Scenario: Drift or invalid check before cleaning
+- **WHEN** there was persistent/new drift, receipt of absent/obsolete proof, change of identity or owner before `--apply`
+- **THEN** the redeployed check under lock prevents any removal and reports the divergence
 
-#### Scenario: Candidato muda ou vira symlink
-- **WHEN** o arquivo selecionado ou um ancestral se torna symlink, ou conteúdo (mesmo com magic header e tamanho mantidos) ou metadados diferem do registro antes de desvincular
-- **THEN** o helper recusa o candidato sem segui-lo nem apagar o novo conteúdo; reabre com no-follow, compara `fstat`/hash ao registro imediatamente antes do `unlink`, não percorre diretórios ignorados alheios e não promete proteção contra writer externo no intervalo final
+#### Scenario: Candidate changes or turns symlink
+- **WHEN** the selected file or an ancestor becomes symlink, or content (even with magical header and size kept) or metadata differ from the record before unlinking
+- **THEN** the helper refuses the candidate without segui-lo or delete the new content; reopens with no-follow, compares `fstat`/hash to the record immediately before the `unlink`, does not go through unknown directories and does not promise protection against external writer in the final interval
 
-#### Scenario: Limpeza sem posse
-- **WHEN** uma sessão sem posse pede a limpeza aplicada
-- **THEN** nada é removido e o comando falha com conflito de posse
+#### Scenario: Cleanup without ownership
+- **WHEN** a session without possession asks the applied cleaning
+- **THEN** nothing is removed and command fails with ownership conflict
 
-#### Scenario: Bytecode dentro de diretório ignorado alheio
-- **WHEN** `.venv/lib/__pycache__/x.pyc` está ignorado por `.venv/` e há bytecode elegível selecionado em `scripts/__pycache__/`
-- **THEN** a limpeza aplicada preserva `.venv/` e remove somente o bytecode elegível de `scripts/`
+#### Scenario: Bytecode inside unknown directory
+- **WHEN** `.venv/lib/__pycache__/x.pyc` is ignored by `.venv/` and there is eligible bytecode selected in `scripts/__pycache__/`
+- **THEN** the applied cleaning preserves `.venv/` and removes only the eligible bytecode of `scripts/`
 
-### Requirement: Helpers não criam bytecode que bloqueie o fluxo
-Os helpers Python distribuídos SHALL executar sem gravar bytecode dos seus módulos, inclusive futuros helpers distribuídos por `scripts/sync-plugin`, e o repositório MUST ignorar `__pycache__/` e `*.py[co]`. Arquivo gerado conhecido MUST NOT exigir decisão de produto para seguir com atualização de `main`.
+### Requirement: Helpers do not create bytecode that blocks the workflow
+Distributed Python helpers SHALL perform without recording bytecode of their modules, including future helpers distributed by `scripts/sync-plugin`, and the repository MUST ignore `__pycache__/` and `*.py[co]`. Known generated file MUST NOT require product decision to follow with `main` update.
 
-#### Scenario: Executar helpers e testes
-- **WHEN** os helpers são executados sem `PYTHONDONTWRITEBYTECODE` e a suíte de testes roda
-- **THEN** `scripts/` não recebe `__pycache__` pelos helpers e `git status --porcelain` permanece limpo
+#### Scenario: Run helpers and tests
+- **WHEN** the helpers are executed without `PYTHONDONTWRITEBYTECODE` and the wheel test suite
+- **THEN** `scripts/` does not receive `__pycache__` by helpers and `git status --porcelain` remains clean
 
-### Requirement: Convenção de checkout principal e limites externos
-O helper SHALL recusar reservar o checkout principal para escrita de issue, salvo opção explícita quando a convenção do projeto permitir, e MUST NOT criar, mover ou remover worktrees. A documentação MUST declarar que o controle coordena apenas participantes cooperantes: agentes externos não são impedidos, somente detectados na próxima verificação.
+### Requirement: Primary checkout convention and external boundaries
+The helper SHALL refuse to reserve the main checkout for writing issue, unless explicit option when the project convention allows, and MUST NOT create, move or remove workstrees. The documentation MUST declare that the control coordinates only cooperative participants: external agents are not prevented, only detected in the next check.
 
-#### Scenario: Reserva do checkout principal
-- **WHEN** uma sessão pede reserva do checkout principal sem a opção explícita
-- **THEN** a reserva é recusada com orientação para usar o worktree da issue
+#### Scenario: Reservation of the primary checkout
+- **WHEN** one session asks for reservation of the main checkout without explicit option
+- **THEN** the reservation is refused with guidance to use the worktree of issue
 
-#### Scenario: Limite documentado
-- **WHEN** um participante lê o protocolo de worktrees
-- **THEN** encontra os limites de coordenação com agentes que não usam o protocolo e o comportamento de detecção por verificação
+#### Scenario: Documented limit
+- **WHEN** one participant reads the worktrees protocol
+- **THEN** finds the coordination limits with agents that do not use the protocol and the detection behavior by verification.
