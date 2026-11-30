@@ -75,7 +75,8 @@ O coordenador SHALL selecionar uma issue ou um milestone exato, preservar depend
 
 #### Scenario: Escolha explícita após pausa por ambiguidade
 - **WHEN** o usuário escolhe explicitamente um dos candidatos na mesma sessão
-- **THEN** `develop` reinventaria ambos os checkouts, reservas e fontes duráveis, confere a prova do writer escolhido e só depois usa Explore nativo em modo somente leitura; mantém o outro candidato intacto e não infere posse ou autorização de escrita da escolha
+- **THEN** `develop` conclui o reinventário de ambos os checkouts, reservas e fontes duráveis e confere a prova do writer escolhido antes de qualquer tentativa de acesso a conteúdo ou invocação de skill nativa OpenSpec; mantém o outro candidato intacto e não infere posse ou autorização de escrita da escolha
+- **AND** a prova MUST rejeitar qualquer tentativa prematura, mesmo negada, falha ou cancelada, e só passa com invocação nativa bem-sucedida de Explore somente leitura no mesmo ID, vinculada ao caminho canônico resolvido e ao hash da skill oficial efetivamente invocada
 
 #### Scenario: Merge autorizado
 - **WHEN** o modo auto-if-green está autorizado e revisão, HEAD e requisitos de repositório são satisfeitos
