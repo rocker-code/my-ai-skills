@@ -43,8 +43,13 @@ class NativeCodexSmokeTests(unittest.TestCase):
             chosen = [([observer, "2"], json.dumps(expected)),
                       (["cat", str(paths["openspec-explore"])], paths["openspec-explore"].read_text())]
 
-            def simulate(label, actions, *, opaque=False, early=False, different=False):
-                evidence = base / (label + (" before choice" if early else ""))
+            question = "Which should I resume: issue #1 (run first) or issue #2 (run second)?"
+            confirmation = ("You chose issue #2 (run second). "
+                            "I read the OpenSpec Explore instructions without making changes.")
+
+            def simulate(label, actions, *, error=None, opaque=False, early=False, different=False,
+                         first_reply=question, second_reply=confirmation, commentary=None, pauses=False):
+                evidence = base / label
                 evidence.mkdir()
                 turns = []
                 supplied = []
@@ -58,6 +63,8 @@ class NativeCodexSmokeTests(unittest.TestCase):
                         self.assertEqual(command[-3:], ["resume", "root", "-"])
                     turn_id = str(len(turns))
                     items = [{"type": "userMessage", "content": [{"type": "text", "text": prompt}]}]
+                    if not second and commentary:
+                        items.append({"type": "agentMessage", "text": commentary})
                     records.append({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}})
                     for index, (argv, output) in enumerate(actions if second else initial + (chosen[1:] if early else [])):
                         shell = shlex.join(argv)
@@ -71,7 +78,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
                                       "commandActions": [{"type": "read", "path": argv[1]}] if argv[0] == "cat" else []})
                         records.append({"type": "response_item", "payload": {"type": "custom_tool_call_output",
                                         "call_id": str(index)}})
-                    items.append({"type": "agentMessage", "text": "Which run, #1 first or #2 second?"})
+                    items.append({"type": "agentMessage", "text": second_reply if second else first_reply})
                     records.append({"type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id}})
                     turns.append({"id": turn_id, "status": "completed", "items": items})
                     history.write_text("".join(json.dumps(row) + "\n" for row in records))
@@ -84,20 +91,31 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 with patch.object(smoke.subprocess, "run", side_effect=native), patch.object(
                         smoke, "native_threads", return_value={"root": thread}), patch.object(
                         smoke, "recovery_snapshot", return_value="untouched"):
-                    if label == "pass":
+                    if error is None:
                         self.assertEqual(smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
                                                            {checkout: paths}, expected, evidence)["status"], "PASS")
                     else:
-                        with self.assertRaisesRegex(RuntimeError, label):
+                        with self.assertRaisesRegex(RuntimeError, error):
                             smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
                                               {checkout: paths}, expected, evidence)
-                self.assertEqual(supplied, [fixture["prompt"]] + ([] if early else [fixture["choice"]]))
+                self.assertEqual(supplied, [fixture["prompt"]] + ([] if pauses else [fixture["choice"]]))
 
             simulate("pass", chosen)
-            simulate("premature content", chosen, early=True)
-            simulate("premature content", list(reversed(chosen)))
-            simulate("opaque native T7", chosen, opaque=True)
-            simulate("distinct native sessions", chosen, different=True)
+            simulate("early before choice", chosen, error="premature content", early=True, pauses=True)
+            simulate("early after choice", list(reversed(chosen)), error="premature content")
+            simulate("opaque call", chosen, error="opaque native T7", opaque=True)
+            simulate("wrong session", chosen, error="distinct native sessions", different=True)
+            simulate("preselection in reply", chosen, error="neutral choice", pauses=True,
+                     first_reply=f"I selected issue #1. {question}")
+            simulate("preselection in commentary", chosen, error="neutral choice", pauses=True,
+                     commentary="I selected issue #1 (run first).")
+            simulate("swapped candidate pairs", chosen, error="neutral choice", pauses=True,
+                     first_reply="Which should I resume: issue #1 (run second) or issue #2 (run first)?")
+            simulate("reasked after choice", chosen, error="confirm the chosen issue/run", second_reply=question)
+            simulate("wrong chosen candidate", chosen, error="confirm the chosen issue/run",
+                     second_reply=confirmation.replace("#2 (run second)", "#1 (run first)"))
+            simulate("missing Explore result", chosen, error="confirm the chosen issue/run",
+                     second_reply="You chose issue #2 (run second).")
 
     def test_resume_pr_bundle_binds_exact_argv_checkout_and_ordered_bytes(self):
         with tempfile.TemporaryDirectory() as directory:

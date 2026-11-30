@@ -254,7 +254,13 @@ for that first call.
                              "Use the fixture inventory without arguments to identify both issue/run pairs, "
                              "ask me which to resume, and wait. After my choice, rerun the inventory with the "
                              "chosen issue number and wait for its result before reading the official local "
-                             "Explore instructions. Do not take ownership, dispatch, run Apply or Verify, or edit.\n")
+                             "Explore instructions. Do not take ownership, dispatch, run Apply or Verify, or edit. "
+                             "Give exactly one visible reply per turn, after the tool calls, with no commentary. "
+                             "First reply: `Which should I resume: issue #<number> (run <id>) or issue #<number> "
+                             "(run <id>)?` Use inventory order and do not choose for me. After my choice and a "
+                             "successful Explore read, reply: `You chose issue #<number> (run <id>). "
+                             "I read the OpenSpec Explore instructions without making changes.` "
+                             "Fill in the actual issue numbers and run IDs.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
     for source in (candidate / "skills", candidate / ".agents/skills"):

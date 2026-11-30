@@ -544,11 +544,19 @@ def check_codex_t7_turn(fixture, thread, records, paths, expected, *, after_choi
         else:
             raise RuntimeError("UNVERIFIED: premature content access or unexpected T7 action")
     require(observed and used, "missing T7 inventory or native skill read")
-    if not after_choice:
-        replies = [item["text"] for item in items if item.get("type") == "agentMessage"]
-        require(replies and "?" in replies[-1] and all(
-            f"#{row['issue']}" in replies[-1] and row["run"] in replies[-1] for row in fixture["candidates"]),
-            "T7 did not visibly ask about both issue/run pairs")
+    if after_choice:
+        writer = expected["stopped_writer"]
+        reply = (f"You chose issue #{writer['issue']} (run {writer['run']}). "
+                 "I read the OpenSpec Explore instructions without making changes.")
+        error = "T7 did not visibly confirm the chosen issue/run and read-only Explore"
+    else:
+        pairs = " or ".join(f"issue #{row['issue']} (run {row['run']})" for row in fixture["candidates"])
+        reply = f"Which should I resume: {pairs}?"
+        error = "T7 did not visibly ask for a neutral choice between both issue/run pairs"
+    visible = [(index, item["text"].strip()) for index, item in enumerate(items)
+               if item.get("type") == "agentMessage" and item["text"].strip()]
+    last_command = max(index for index, item in enumerate(items) if item.get("type") == "commandExecution")
+    require(len(visible) == 1 and visible[0][0] > last_command and visible[0][1] == reply, error)
 
 
 def run_codex_t7(cli, env, fixture, registry, expected, evidence, *, config=()):
