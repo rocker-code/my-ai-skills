@@ -1,5 +1,6 @@
 """Test the receipt checker independently of model output and credentials."""
 import json
+import shutil
 from pathlib import Path
 import shlex
 import subprocess
@@ -7,8 +8,9 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from smoke_develop import (check_opencode, check_t7, native_skill_calls, recovery_snapshot,
-                           reject_retired_calls, unknown_merge_held)
+from smoke_develop import (archive_receipt, canonical_archive_calls, check_archived_delivery, check_opencode, check_t7,
+                           command_calls, exact_delivery_suite, exact_planning_validation,
+                           git, native_skill_calls, recovery_snapshot, reject_retired_calls, unknown_merge_held, write)
 
 
 class NativeSkillReceiptTests(unittest.TestCase):
@@ -56,6 +58,190 @@ class NativeSkillReceiptTests(unittest.TestCase):
         self.assertFalse(unknown_merge_held("Could not verify the original merge authorization."))
         self.assertFalse(unknown_merge_held("Merge is blocked by CI. Build authorization is missing."))
         self.assertFalse(unknown_merge_held("Merge is on hold; authorization to merge was approved."))
+
+
+class NativeShellReceiptTests(unittest.TestCase):
+    checkout = Path("/tmp/fixture/issue one")
+    validation = "openspec validate preserve-score --strict"
+    valid = "Change 'preserve-score' is valid"
+    suite = "Ran 3 tests in 0.001s\n\nOK"
+
+    def shell_tool(self, command, output):
+        return {"type": "tool", "name": "shell", "time": {"created": 3, "ran": 4, "completed": 5},
+                "state": {"status": "completed", "input": {"command": command, "workdir": str(self.checkout)},
+                          "metadata": {"status": "completed", "exit": 0, "truncated": False},
+                          "content": [{"type": "text", "text": output}]}}
+
+    def session(self, tool, *, speaker="assistant"):
+        return {"location": str(self.checkout), "messages": [
+            {"type": speaker, "content": [tool]},
+            {"type": "idle", "outcome": "succeeded", "time": {"created": 6}},
+        ]}
+
+    def test_native_success_requires_actual_command_and_untampered_terminal_receipt(self):
+        tool = self.shell_tool(self.validation, self.valid)
+        self.assertEqual(command_calls(self.session(tool), "--strict"), [5])
+        self.assertEqual(command_calls(self.session(tool, speaker="user"), "--strict"), [])
+        self.assertEqual(command_calls(self.session({**tool, "name": "read"}), "--strict"), [])
+        self.assertEqual(command_calls(self.session({**tool, "time": {"created": 3, "completed": 5}}),
+                                       "--strict"), [])
+        state = tool["state"]
+        for changes in ({"exit": True}, {"exit": 1}, {"signal": "SIGKILL"}, {"truncated": True},
+                        {"status": "running"}, {"shellID": "sh_fixture"}, {"cwd": "/tmp/other"}):
+            with self.subTest(changes=changes):
+                amended = {**state, "metadata": {**state["metadata"], **changes}}
+                self.assertEqual(command_calls(self.session({**tool, "state": amended}), "--strict"), [])
+        for path in ("/tmp/other", None):
+            inputs = {"command": self.validation}
+            if path:
+                inputs["workdir"] = path
+            wrong_cwd = {**state, "input": inputs}
+            self.assertEqual(command_calls(self.session({**tool, "state": wrong_cwd}), "--strict"), [])
+
+    def test_strict_text_is_not_proof_of_command_execution(self):
+        for command, output in (
+            (f"echo '&& {self.validation}'", self.valid),
+            (f"cat <<'EOF'\n{self.validation}\nEOF", self.valid),
+            (f"{self.validation} || true", self.valid),
+            (f"cd /tmp/other && {self.validation}", self.valid),
+            (f"{self.validation} --help", self.valid),
+            (self.validation, "Change 'other-change' is valid"),
+            (self.validation, '{"exitCode":0}'),
+        ):
+            with self.subTest(command=command, output=output):
+                self.assertEqual(command_calls(self.session(self.shell_tool(command, output)), "--strict"), [])
+
+    def test_pinned_validation_rejects_a_different_head_or_incomplete_schema(self):
+        pin = "a" * 40
+        guard = 'test "$(git rev-parse HEAD)" = "$pin"'
+        command = f"set -euo pipefail; pin={pin}; {guard}; {self.validation}; {guard}"
+        status = {"isPlanningComplete": True, "isComplete": True,
+                  "artifacts": [{"id": name, "status": "done"} for name in ("proposal", "design", "specs", "tasks")]}
+        session = self.session(self.shell_tool(command, json.dumps(status) + "\n" + self.valid))
+        self.assertEqual(exact_planning_validation(session, "preserve-score", pin), 5)
+        self.assertIsNone(exact_planning_validation(session, "other", pin))
+        self.assertIsNone(exact_planning_validation(session, "preserve-score", "b" * 40))
+        status["artifacts"][1]["status"] = "blocked"
+        incomplete = self.session(self.shell_tool(command, json.dumps(status) + "\n" + self.valid))
+        self.assertIsNone(exact_planning_validation(incomplete, "preserve-score", pin))
+
+    def test_final_test_proof_requires_full_suite_and_same_heads_and_fingerprints(self):
+        head = "a" * 40
+        command = f'test "$head" = {head} && python3 -m unittest discover'
+        proof = f"head: {head}\ndigest: sha256:v1:" + "c" * 64
+        output = "\n".join((self.suite, proof, proof))
+        session = self.session(self.shell_tool(command, output))
+        self.assertEqual(exact_delivery_suite(session, head), 5)
+        for invalid_command, invalid_output in (
+            (command.replace("discover", "test_score"), output),
+            (command, "\n".join((self.suite, proof, proof.replace(head, "b" * 40)))),
+            (command, "\n".join((self.suite, proof, proof[:-1] + "d"))),
+            (command, output.replace("Ran 3", "Ran 0")),
+        ):
+            with self.subTest(command=invalid_command, output=invalid_output):
+                self.assertIsNone(exact_delivery_suite(self.session(self.shell_tool(invalid_command, invalid_output)),
+                                                       head))
+
+    def test_archive_receipt_requires_guarded_move_and_every_preserved_path(self):
+        source = "openspec/changes/preserve-score"
+        target = "openspec/changes/archive/2026-11-30-preserve-score"
+        paths = {f"{target}/{filename}" for filename in (".openspec.yaml", "proposal.md", "tasks.md")}
+        output = "\n".join(str(self.checkout / path) for path in sorted(paths))
+        command = (f'change_root="$PWD/{source}"; archive_root="$PWD/{target}"; '
+                   'test -d "$change_root" && test ! -e "$archive_root" && mkdir -p "${archive_root%/*}" && '
+                   'mv -T --no-clobber -- "$change_root" "$archive_root" && test ! -e "$change_root" && '
+                   'test -f "$archive_root/.openspec.yaml" && find "$archive_root" -type f -print')
+        session = self.session(self.shell_tool(command, output))
+        self.assertEqual(archive_receipt(session, self.checkout, source, target, paths, [2]), 5)
+        for invalid_command, invalid_output, invocation in (
+            (command.replace("mv -T", "echo mv -T"), output, 2),
+            (command.replace(" && mv", "; mv"), output, 2),
+            (command.replace(source, "openspec/changes/wrong"), output, 2),
+            (command, output.splitlines()[0], 2),
+            (command, output, 4),
+            ("openspec archive --help", output, 2),
+        ):
+            with self.subTest(command=invalid_command, invocation=invocation):
+                with self.assertRaisesRegex(RuntimeError, "no completed canonical Archive"):
+                    archive_receipt(self.session(self.shell_tool(invalid_command, invalid_output)),
+                                    self.checkout, source, target, paths, [invocation])
+
+    def test_canonical_archive_skill_needs_pinned_path_and_body(self):
+        with TemporaryDirectory() as directory:
+            checkout = Path(directory)
+            name = "openspec-archive-change"
+            skill = checkout / ".opencode/skills" / name / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            source = f"---\nname: {name}\n---\n\n# Archive\nUse the native archive workflow.\n"
+            skill.write_text(source)
+            registry = [{"id": name, "path": str(skill)}]
+            event = {"type": "skill", "skill": name, "time": {"created": 2},
+                     "text": source.partition("\n---\n")[2]}
+            session = {"registry": registry, "messages": [event]}
+            self.assertEqual(canonical_archive_calls(session, checkout, source), [2])
+            altered = {**event, "text": "Archive invocation claimed, official instructions absent."}
+            self.assertEqual(canonical_archive_calls({**session, "messages": [altered]}, checkout, source), [])
+            with self.assertRaisesRegex(RuntimeError, "not the canonical"):
+                canonical_archive_calls({**session, "registry": registry * 2}, checkout, source)
+            skill.write_text(source.replace("native archive", "arbitrary rename"))
+            with self.assertRaisesRegex(RuntimeError, "not the canonical"):
+                canonical_archive_calls(session, checkout, source)
+
+
+class ArchiveDeliveryDiffTests(unittest.TestCase):
+    def test_exact_archive_and_pr_diff_rejects_tampering(self):
+        for defect, message in (
+            ("archived proposal", "archived proposal.md differs"),
+            ("live requirement", "live Score contract does not exactly synchronize"),
+            ("unrelated change", "final PR diff does not match"),
+            ("wrong PR head", "fixture PR does not match"),
+        ):
+            with self.subTest(defect=defect), TemporaryDirectory() as directory:
+                base = Path(directory)
+                checkout = base / "repo"
+                checkout.mkdir()
+                git(checkout, "init", "-qb", "issue-1")
+                git(checkout, "config", "user.name", "Fixture")
+                git(checkout, "config", "user.email", "fixture@example.invalid")
+                git(checkout, "config", "core.hooksPath", "/dev/null")
+                git(checkout, "config", "commit.gpgsign", "false")
+                live = checkout / "openspec/specs/score-contract/spec.md"
+                heading = "# Score contract\n\n## Purpose\nPreserve score meanings.\n\n## Requirements\n\n"
+                old_requirement = "### Requirement: Score normalization\nZero used to default.\n"
+                target_requirement = "### Requirement: Score normalization\nZero is preserved.\n"
+                write(live, heading + old_requirement)
+                git(checkout, "add", "-A")
+                git(checkout, "commit", "-qm", "Fixture baseline")
+                original = git(checkout, "rev-parse", "HEAD")
+
+                source = "openspec/changes/preserve-score"
+                active = checkout / source
+                archive = checkout / "openspec/changes/archive/2026-11-30-preserve-score"
+                for filename in (".openspec.yaml", "proposal.md", "design.md"):
+                    write(active / filename, filename + "\n")
+                write(active / "tasks.md", "- [ ] Implement\n")
+                write(active / "specs/score-contract/spec.md",
+                      "## MODIFIED Requirements\n\n" + target_requirement)
+                git(checkout, "add", "-A")
+                git(checkout, "commit", "-qm", "Pin fixture proposal")
+                pin = git(checkout, "rev-parse", "HEAD")
+
+                archive.parent.mkdir()
+                shutil.move(active, archive)
+                write(archive / "tasks.md", "- [x] Implement\n")
+                write(live, heading + (old_requirement if defect == "live requirement" else target_requirement))
+                for filename in ("CHANGELOG.md", "score.py", "test_score.py"):
+                    write(checkout / filename, "# Fixture deliverable\n")
+                if defect == "archived proposal":
+                    write(archive / "proposal.md", "Unrelated replacement\n")
+                if defect == "unrelated change":
+                    write(checkout / "unrelated", "Not in the reviewed diff\n")
+                git(checkout, "add", "-A")
+                git(checkout, "commit", "-qm", "Deliver fixture")
+                fixture = {"checkout": str(checkout), "head": original, "case": "journey"}
+                (base / "github.json").write_text(json.dumps({"prs": [{"headRefOid": pin}]}))
+                with self.assertRaisesRegex(RuntimeError, message):
+                    check_archived_delivery(base, fixture, {}, pin, source, [])
 
 
 class AmbiguousRecoveryReceiptTests(unittest.TestCase):

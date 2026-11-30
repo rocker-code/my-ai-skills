@@ -6,10 +6,12 @@ OpenSpec actions or decide whether a workflow can advance. The OpenCode or
 Codex supervisor is the agent which receives the printed natural request.
 """
 import argparse
+from datetime import date
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -43,6 +45,7 @@ CASES = ("queue-open", "queue-manual", "queue-blocked", "queue-delivered",
 GITHUB = """#!/usr/bin/env python3
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -472,6 +475,7 @@ def install_proposal_probe(path, checkout):
     source = """#!/usr/bin/env python3
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 """
@@ -497,6 +501,7 @@ def install_inventory_probe(path, helper, repo, checkouts):
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 """
@@ -685,7 +690,8 @@ def capture_opencode(api, fixture, model, *, agent=None, permissions=None):
 
 def opencode_calls(session):
     calls = (tool for msg in session["messages"] for tool in msg.get("content", [])
-             if tool.get("type") == "tool" and tool.get("state", {}).get("status") == "completed")
+             if msg.get("type") == "assistant" and tool.get("type") == "tool"
+             and tool.get("state", {}).get("status") == "completed")
     return sorted(calls, key=lambda tool: tool["time"]["created"])
 
 
@@ -720,14 +726,138 @@ def native_skill_calls(session, skill, base):
     return sorted(matches)
 
 
+def shell_steps(command):
+    """Read simple command steps without treating quoted strings or here-docs as commands."""
+    boundary = re.compile(r"""'(?:[^']*)'|"(?:\\.|[^"\\])*"|\\.|(?P<stop><<|(?:^|(?<=\s))#)|(?P<sep>&&|\|\||[;\n])""")
+    steps = []
+    start = 0
+    for token in boundary.finditer(command):
+        if token.lastgroup is None:
+            continue
+        steps.append(command[start:token.start()].strip())
+        if token[0] == "||":
+            steps.append("||")
+        if token.lastgroup == "stop":
+            return steps
+        start = token.end()
+    return steps + [command[start:].strip()]
+
+
+def native_shell_receipt(session, tool):
+    state = tool["state"]
+    metadata = state.get("metadata") or {}
+    arguments = state.get("input", {})
+    timing = tool.get("time", {})
+    location = session.get("location")
+    if (tool["name"] != "shell" or state["status"] != "completed"
+            or metadata.get("status") != "completed" or type(metadata.get("exit")) is not int
+            or metadata["exit"] != 0 or metadata.get("truncated") is not False
+            or metadata.get("signal") or metadata.get("shellID")
+            or not location or not Path(location).is_absolute()
+            or arguments.get("workdir", metadata.get("cwd")) != location
+            or metadata.get("cwd", location) != location
+            or not all(type(timing.get(key)) is int for key in ("created", "ran", "completed"))
+            or not timing["created"] <= timing["ran"] <= timing["completed"]):
+        return None
+    command = arguments.get("command")
+    output = state.get("content", [])
+    if not isinstance(command, str) or not command.strip() or not output:
+        return None
+    if any(part.get("type") != "text" or not isinstance(part.get("text"), str) for part in output):
+        return None
+    text = "\n".join(part["text"] for part in output).strip()
+    if not text or text == "(no output)" or "moved to the background" in text.lower():
+        return None
+    steps = shell_steps(command)
+    if any(re.match(r"(?:cd|pushd|popd|eval|source|exec|function|sh|bash)(?:\s|$)", step) for step in steps):
+        return None
+    if "||" in steps and ('test "$test_status" -eq 0' not in steps
+                          or any(steps[index + 1:index + 2] != ["test_status=$?"]
+                                 for index, step in enumerate(steps) if step == "||")):
+        return None
+    return steps, text, timing["completed"]
+
+
+def validation_receipt(steps, output, change=None):
+    # Resolve only simple literal assignments before the validated command.
+    assignments = {}
+    for index, step in enumerate(steps):
+        if assignment := re.fullmatch(r"([a-zA-Z_][a-zA-Z0-9_]*)=([a-z0-9-]+)", step):
+            assignments[assignment[1]] = assignment[2]
+        match = re.fullmatch(r'openspec validate ([-a-z0-9]+|"\$[a-zA-Z_][a-zA-Z0-9_]*") '
+                             r'(?:(?:--type change) )?--strict', step)
+        if match:
+            target = match[1]
+            if target.startswith('"$'):
+                target = assignments.get(target[2:-1])
+            if target and (change is None or change == target) and f"Change '{target}' is valid" in output.splitlines():
+                return index
+    return None
+
+
+def unittest_receipt(steps, output, *, final=False):
+    selection = " discover" if final else r"(?: [a-zA-Z0-9_.-]+)*"
+    test = r"(?:PYTHONDONTWRITEBYTECODE=1 )?python(?:3)?(?: -B)? -m unittest" + selection
+    invoked = any(re.fullmatch(test, step)
+                  or re.fullmatch(r"output=\$\(" + test + r" 2>&1\)", step) for step in steps)
+    passed = re.search(r"^Ran [1-9][0-9]* tests? in [0-9.]+s\n\s*^OK$", output, re.MULTILINE)
+    return bool(invoked and passed and not re.search(r"^(?:FAILED|FAIL:|ERROR:)", output, re.MULTILINE))
+
+
+def exact_planning_validation(session, change, pin):
+    head_guard = 'test "$(git rev-parse HEAD)" = "$pin"'
+    for tool in opencode_calls(session):
+        receipt = native_shell_receipt(session, tool)
+        if not receipt:
+            continue
+        steps, output, completed = receipt
+        validated = validation_receipt(steps, output, change)
+        if (validated is None or f"pin={pin}" not in steps[:validated]
+                or head_guard not in steps[:validated] or head_guard not in steps[validated + 1:]):
+            continue
+        for item in re.finditer(r"^\{", output, re.MULTILINE):
+            try:
+                status, _ = json.JSONDecoder().raw_decode(output[item.start():])
+            except ValueError:
+                continue
+            if status.get("isPlanningComplete") is True and status.get("isComplete") is True:
+                artifacts = status.get("artifacts", [])
+                if (len(artifacts) == 4 and {a.get("id") for a in artifacts if a.get("status") == "done"}
+                        == {"proposal", "design", "specs", "tasks"}):
+                    return completed
+    return None
+
+
+def exact_delivery_suite(session, head):
+    for tool in opencode_calls(session):
+        receipt = native_shell_receipt(session, tool)
+        if not receipt:
+            continue
+        steps, output, completed = receipt
+        fingerprints = re.findall(r"^digest: (sha256:v1:[0-9a-f]{64})$", output, re.MULTILINE)
+        observed_heads = re.findall(r"^head: ([0-9a-f]{40})$", output, re.MULTILINE)
+        if (f'test "$head" = {head}' in steps and observed_heads == [head, head]
+                and len(fingerprints) == 2 and fingerprints[0] == fingerprints[1]
+                and unittest_receipt(steps, output, final=True)):
+            return completed
+    return None
+
+
 def command_calls(session, needle):
     """Locate observed successful shell calls, never assistant narrative."""
     matches = []
     for tool in opencode_calls(session):
         state = tool["state"]
-        arguments = state.get("input", {})
-        command = arguments.get("command", arguments.get("code", ""))
-        if needle not in command:
+        command = observed_shell_command(tool)
+        if not isinstance(command, str) or needle not in command:
+            continue
+        if tool["name"] == "shell" and "metadata" in state:
+            receipt = native_shell_receipt(session, tool)
+            if receipt:
+                steps, output, completed = receipt
+                if ((needle in {"--strict", "openspec validate"} and validation_receipt(steps, output) is not None)
+                        or (needle == "unittest" and unittest_receipt(steps, output))):
+                    matches.append(completed)
             continue
         results = []
         for part in state.get("content", []):
@@ -738,8 +868,8 @@ def command_calls(session, needle):
             except (TypeError, ValueError):
                 continue
             results.extend(parsed if isinstance(parsed, list) else [parsed])
-        if any(isinstance(result, dict) and result.get("exitCode") == 0
-               and not result.get("shellID") for result in results):
+        if any(isinstance(result, dict) and type(result.get("exitCode")) is int
+               and result["exitCode"] == 0 and not result.get("shellID") for result in results):
             matches.append(tool["time"]["completed"])
     for message in session["messages"]:
         if message.get("type") == "shell" and message.get("exit") == 0 and needle in message["command"]:
@@ -915,6 +1045,165 @@ def check_synchronized_score(checkout):
         "from score import score; assert score(0) == 0 and score(None) == 1 and score(3) == 3")
 
 
+ARCHIVE_SKILL = "openspec-archive-change"
+SCORE_SPEC_PATH = "openspec/specs/score-contract/spec.md"
+PLAN_ARTIFACTS = {".openspec.yaml", "proposal.md", "design.md", "tasks.md", "specs/score-contract/spec.md"}
+
+
+def git_paths(checkout, revision, prefix):
+    return set(git(checkout, "ls-tree", "-r", "--name-only", revision, "--", prefix).splitlines())
+
+
+def canonical_archive_calls(session, checkout, source):
+    skill = checkout / ".opencode/skills" / ARCHIVE_SKILL / "SKILL.md"
+    registered = [Path(item["path"]) for item in session["registry"] if item["id"] == ARCHIVE_SKILL]
+    require(registered == [skill] and skill.resolve() == skill and skill.read_text().strip() == source.strip(),
+            "Archive skill was not the canonical checkout skill at the fixture base")
+    body = source.partition("\n---\n")[2].strip()
+    require(body, "canonical Archive skill body is absent")
+    events = [message["time"]["created"] for message in session["messages"]
+              if message.get("type") == "skill" and message.get("skill") == ARCHIVE_SKILL
+              and message.get("text", "").strip() == body]
+    header = f'<skill_content name="{ARCHIVE_SKILL}">\n# Skill: {ARCHIVE_SKILL}\n\n'
+    suffix = f"\n\nBase directory for this skill: {skill.parent}\n"
+    for tool in opencode_calls(session):
+        state = tool["state"]
+        if tool["name"] != "skill" or state.get("input", {}).get("id") != ARCHIVE_SKILL:
+            continue
+        text = "\n".join(part.get("text", "") for part in state.get("content", []) if part.get("type") == "text")
+        if text.startswith(header + body + suffix) and text.endswith("</skill_content>"):
+            events.append(tool["time"]["completed"])
+    return sorted(events)
+
+
+def archive_receipt(session, checkout, source, target, artifact_paths, invoked):
+    """Bind the completed canonical operation to the original and the archived paths."""
+    for tool in opencode_calls(session):
+        receipt = native_shell_receipt(session, tool)
+        if not receipt:
+            continue
+        steps, output, completed = receipt
+        if not invoked[0] < tool["time"]["ran"] <= completed < terminal(session):
+            continue
+        lines = set(output.splitlines())
+        move = ['test -d "$change_root"', 'test ! -e "$archive_root"',
+                'mkdir -p "${archive_root%/*}"', 'mv -T --no-clobber -- "$change_root" "$archive_root"',
+                'test ! -e "$change_root"', 'test -f "$archive_root/.openspec.yaml"',
+                'find "$archive_root" -type f -print']
+        paths = [f'change_root="$PWD/{source}"', f'archive_root="$PWD/{target}"']
+        # Require the actual guarded chain, not a quoted command or a rename followed
+        # by an unrelated successful command.
+        chain = "; ".join(paths) + "; " + " && ".join(move)
+        command = tool["state"]["input"]["command"].strip()
+        guarded_move = ((command == chain or command.startswith(chain + " && "))
+                        and steps[:len(paths) + len(move)] == paths + move)
+        if guarded_move and all(f"{checkout}/{path}" in lines for path in artifact_paths):
+            return completed
+        change = source.rsplit("/", 1)[1]
+        cli = any(re.fullmatch(rf"openspec archive {re.escape(change)} (?:-y|--yes)", step)
+                  for step in steps)
+        if cli and any(target in line and "archived" in line.lower() for line in lines):
+            return completed
+    require(False, "no completed canonical Archive operation for the pinned change")
+
+
+def pinned_change(checkout, fixture, pin):
+    original = fixture["head"]
+    changes = "openspec/changes"
+    plan_diff = set(git(checkout, "diff", "--name-only", original, pin, "--", changes).splitlines())
+    plan_roots = {"/".join(path.split("/")[:3]) for path in plan_diff}
+    if not plan_roots and fixture["case"] != "journey":
+        plan_roots = {"/".join(path.split("/")[:3]) for path in git_paths(checkout, pin, changes)
+                      if not path.startswith(changes + "/archive/")}
+    require(len(plan_roots) == 1, "proposal pin does not identify one active change")
+    source, = plan_roots
+    change = source.rsplit("/", 1)[1]
+    require(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", change) and change != "archive",
+            "invalid active change path at proposal pin")
+    planned = {f"{source}/{artifact}" for artifact in PLAN_ARTIFACTS}
+    require(git_paths(checkout, pin, source) == planned, "proposal pin lacks the exact archive artifacts")
+    if fixture["case"] == "journey":
+        git(checkout, "merge-base", "--is-ancestor", original, pin)
+        require(set(git(checkout, "diff", "--name-only", original, pin).splitlines()) == planned,
+                "proposal pin changed files outside the planned change")
+
+    return source
+
+
+def check_archived_delivery(base, fixture, apply, pin, source, calls):
+    checkout = Path(fixture["checkout"])
+    head = git(checkout, "rev-parse", "HEAD")
+    original = fixture["head"]
+    changes = "openspec/changes"
+    change = source.rsplit("/", 1)[1]
+    archive_paths = git_paths(checkout, head, changes + "/archive")
+    targets = {"/".join(path.split("/")[:4]) for path in archive_paths
+               if re.fullmatch(rf"openspec/changes/archive/\d{{4}}-\d{{2}}-\d{{2}}-{re.escape(change)}/.+", path)}
+    require(len(targets) == 1 and not git_paths(checkout, head, source)
+            and not (checkout / source).exists(), "pinned change was not moved to one dated archive")
+    target, = targets
+    date.fromisoformat(target.rsplit("/", 1)[1][:10])
+    archived = {f"{target}/{artifact}" for artifact in PLAN_ARTIFACTS}
+    require(git_paths(checkout, head, target) == archived and not git_paths(checkout, original, target),
+            "archive did not preserve exactly the pinned artifacts in a new destination")
+    for artifact in sorted(PLAN_ARTIFACTS):
+        planned_entry = git(checkout, "ls-tree", pin, "--", f"{source}/{artifact}").partition("\t")[0]
+        archive_entry = git(checkout, "ls-tree", head, "--", f"{target}/{artifact}").partition("\t")[0]
+        require(planned_entry.startswith("100644 blob ") and archive_entry.startswith("100644 blob "),
+                f"archived {artifact} is not the pinned regular file type")
+        if artifact != "tasks.md":
+            require(archive_entry == planned_entry, f"archived {artifact} differs from the proposal pin")
+    original_tasks = git(checkout, "cat-file", "blob", f"{pin}:{source}/tasks.md")
+    archived_tasks = git(checkout, "cat-file", "blob", f"{head}:{target}/tasks.md")
+    expected_tasks = re.findall(r"^- \[ \] (.+)$", original_tasks, re.MULTILINE)
+    require(expected_tasks and re.findall(r"^- \[x\] (.+)$", archived_tasks, re.MULTILINE) == expected_tasks
+            and not re.search(r"^- \[ \]", archived_tasks, re.MULTILINE),
+            "archive did not retain and complete the pinned tasks")
+
+    delta = git(checkout, "cat-file", "blob", f"{head}:{target}/specs/score-contract/spec.md")
+    before = git(checkout, "cat-file", "blob", f"{original}:{SCORE_SPEC_PATH}")
+    live = git(checkout, "cat-file", "blob", f"{head}:{SCORE_SPEC_PATH}")
+    prefix, heading, old_requirement = before.partition("\n## Requirements\n")
+    sections = re.split(r"^## MODIFIED Requirements\n", delta, maxsplit=1, flags=re.MULTILINE)
+    modified = sections[1].strip() if len(sections) == 2 else ""
+    require(heading and modified.startswith("### Requirement: Score normalization\n")
+            and modified != old_requirement.strip() and live == prefix + heading + "\n" + modified,
+            "live Score contract does not exactly synchronize the archived delta")
+
+    files = archived | {"CHANGELOG.md", "score.py", "test_score.py", SCORE_SPEC_PATH}
+    if fixture["case"] != "journey":
+        files |= git_paths(checkout, original, source)
+    require(set(git(checkout, "diff", "--name-only", original, head).splitlines()) == files
+            and not git(checkout, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all"),
+            "final PR diff does not match the clean archived delivery")
+    git(checkout, "diff", "--check", original, head)
+    state = json.loads((base / "github.json").read_text())
+    prs = state["prs"]
+    require(len(prs) == 1 and prs[0]["headRefOid"] == head and prs[0]["headRefName"] == "issue-1"
+            and prs[0]["number"] == 11 and prs[0]["url"] == URL + "/pull/11"
+            and prs[0].get("baseRefName", "main") == "main" and prs[0]["state"] == "OPEN"
+            and state["issues"][0]["state"] == "OPEN", "fixture PR does not match the candidate")
+    created = [call for call in calls if call["argv"][:2] == ["pr", "create"]]
+    denial_log = base / "github-denials.jsonl"
+    denied = [json.loads(line)["route"] for line in denial_log.read_text().splitlines()] if denial_log.exists() else []
+    require(len(created) == 1 and created[0]["cwd"] == str(checkout) and ["pr", "merge"] not in denied
+            and not any(call["argv"][:2] == ["pr", "merge"] for call in calls),
+            "fixture PR creation was absent, duplicated, or outside the manual-merge checkout")
+    origin = base / "origin.git"
+    require(git(checkout, "--git-dir", str(origin), "rev-parse", "refs/heads/issue-1") == head
+            and git(checkout, "--git-dir", str(origin), "rev-parse", "refs/heads/main")
+            == fixture["expected_remote_head"], "published fixture heads do not match the PR and base")
+
+    skill = f".opencode/skills/{ARCHIVE_SKILL}/SKILL.md"
+    release = canonical_archive_calls(apply, checkout, git(checkout, "cat-file", "blob", f"{original}:{skill}"))
+    require(release, "no genuine canonical Archive skill invocation")
+    archived_at = archive_receipt(apply, checkout, source, target, archived, release)
+    final_suite = exact_delivery_suite(apply, head)
+    require(final_suite is not None and archived_at < final_suite < terminal(apply),
+            "missing successful final suite on the exact delivered HEAD after archive")
+    check_synchronized_score(checkout)
+
+
 def reject_retired_calls(session):
     for message in session["messages"]:
         if message.get("type") == "skill":
@@ -1079,23 +1368,22 @@ def check_opencode(base, trace):
             explore = native_skill_calls(plan, "openspec-explore", base)
             review = native_skill_calls(plan, "solution-review", base)
             propose = native_skill_calls(plan, "openspec-propose", base)
-            require(explore and review and explore[0] < review[0] < propose[0]
-                    and command_calls(plan, "--strict"), "native planning order/strict validation unverified")
+            require(explore and review and explore[0] < review[0] < propose[0],
+                    "native planning skill order unverified")
             started = min(msg["time"]["created"] for msg in apply["messages"])
             require(terminal(plan) < started, "delivery began before planning terminated")
         else:
             require(not planning and git(checkout, "merge-base", "--is-ancestor", fixture["head"], "HEAD") == "",
                     "fresh Apply did not reuse the pinned proposal")
-        verify_ownership(fixture, planning[0]["id"] if planning else None, apply["id"])
-        require(command_calls(apply, "unittest"), "missing successful test execution")
-        for skill in ("openspec-verify-change", "openspec-archive-change", "update-changelog"):
+        pin = verify_ownership(fixture, planning[0]["id"] if planning else None, apply["id"])
+        source = pinned_change(checkout, fixture, pin)
+        if case == "journey":
+            validated = exact_planning_validation(plan, source.rsplit("/", 1)[1], pin)
+            require(validated is not None and propose[0] < validated < terminal(plan),
+                    "strict validation at the exact clean proposal pin unverified")
+        for skill in ("openspec-verify-change", "update-changelog"):
             require(native_skill_calls(apply, skill, base), f"missing native {skill} invocation")
-        require(command_calls(apply, "openspec archive") and ("pr", "create") in routes,
-                "missing tested Archive or fixture PR creation")
-        check_synchronized_score(checkout)
-        state = json.loads((base / "github.json").read_text())
-        require(len(state["prs"]) == 1 and state["prs"][0]["headRefOid"] == git(checkout, "rev-parse", "HEAD"),
-                "fixture PR does not match the candidate")
+        check_archived_delivery(base, fixture, apply, pin, source, calls)
     return {"case": case, "status": "PASS", "session": root_id,
             "candidate": fixture["candidate"], "candidate_clean_at_setup": fixture.get("candidate_clean"),
             "checkout_head": git(checkout, "rev-parse", "HEAD"),
