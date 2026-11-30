@@ -17,7 +17,8 @@ import tempfile
 import time
 from urllib.parse import urlencode, urlsplit
 
-from smoke_develop import CASES, PACKAGE_SKILLS, capture_opencode, check_opencode, setup
+from smoke_develop import (CASES, FIXTURE_SPECIALISTS, OPENSPEC_SKILLS, PACKAGE_SKILLS, RETIRED_SKILLS,
+                           capture_opencode, check_opencode, fixture_catalog, setup)
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -72,8 +73,37 @@ def recovery_probe(api, fixture, helper):
             ("id", "exit", "status", "signal")}, "test_gate": "incomplete", "owner_released": True}
 
 
+def catalog_probe(api, reject_skill, fixture):
+    """Probe the actual fixture, including a linked native worker, without inference."""
+    directory = fixture["checkout"]
+    registry = fixture_catalog(api, directory)
+    supervisor = api("post", "/api/session", directory,
+                     {"agent": "build", "location": {"directory": directory}})["data"]
+    worker = api("post", "/api/session", directory,
+                 {"agent": "general", "parentID": supervisor["id"]})["data"]
+    assert supervisor["agent"] == "build" and worker["agent"] == "general"
+    assert worker["parentID"] == supervisor["id"] and worker["id"] != supervisor["id"]
+    results = []
+    for session in (supervisor, worker):
+        assert session["location"]["directory"] == directory
+        endpoint = f"/api/experimental/session/{session['id']}/skill"
+        for skill in RETIRED_SKILLS:
+            reject_skill(endpoint, directory, skill)
+        api("post", endpoint, directory, {"id": "develop", "resume": False})
+        messages = api("get", f"/api/session/{session['id']}/message", directory)["data"]
+        skill_events = [msg["skill"] for msg in messages if msg["type"] == "skill"]
+        assert skill_events == ["develop"]
+        assert not any(msg["type"] == "assistant" for msg in messages)
+        results.append({"session": session["id"], "agent": session["agent"],
+                        "develop_invoked": True, "retired_rejected": list(RETIRED_SKILLS)})
+    return {"checkout": directory, "registry": registry, "sessions": results, "model_turns": 0}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    workspace_root = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path("/tmp")
+    parser.add_argument("--workspace-root", type=Path, default=workspace_root,
+                        help="Writable scratch outside personal HOME for native checkout locations")
     parser.add_argument("--case", choices=CASES, help="Run one real native fixture via an authorized provider")
     parser.add_argument("--provider-url", help="Explicit OpenAI-compatible model endpoint for fixture calls")
     parser.add_argument("--model", help="Model ID on the explicit fixture endpoint")
@@ -94,6 +124,12 @@ def main():
     if not cli or not openspec:
         raise RuntimeError("Real opencode V2 and openspec CLIs required")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    location_root = args.workspace_root.resolve()
+    if location_root.is_relative_to(Path.home().resolve()):
+        parser.error("--workspace-root must be outside personal HOME; native discovery walks ancestors")
+    # Keep Git transport/install scratch under TMPDIR, but the actual native
+    # repo locations must not inherit personal ancestor .agents/.opencode.
+    workspace = Path(tempfile.mkdtemp(prefix="opencode-fixtures-", dir=location_root))
     base = Path(tempfile.mkdtemp(prefix="smoke-global-opencode-"))
     scratch = base / "tmp"
     scratch.mkdir()
@@ -110,6 +146,13 @@ def main():
                XDG_STATE_HOME=str(home / ".local/state"), OPENSPEC_TELEMETRY="0",
                 PYTHONDONTWRITEBYTECODE="1",
                OPENCODE_PASSWORD=secrets.token_hex(24))
+    # Rules inherit across native fixture workers. The private HOME contains
+    # only the candidate bundle, and this allowlist also limits skill loading.
+    allowed = PACKAGE_SKILLS + OPENSPEC_SKILLS + FIXTURE_SPECIALISTS
+    config = {"permissions": [
+        {"action": "skill", "resource": "*", "effect": "deny"},
+        *({"action": "skill", "resource": skill, "effect": "allow"} for skill in allowed),
+    ]}
     if args.case:
         token = os.environ.get("MY_AI_SKILLS_SMOKE_API_KEY")
         if token:
@@ -120,10 +163,11 @@ def main():
                     "models": {args.model: {"name": args.model}}}
         if token:
             provider["env"] = ["MY_AI_SKILLS_SMOKE_API_KEY"]
-        config = home / ".config/opencode/opencode.json"
-        config.parent.mkdir(parents=True)
-        config.write_text(json.dumps({"providers": {"fixture": provider}}))
-    results = {"base": str(base), "installer_revision": revision, "locations": {}, "bootstrap": "FAIL",
+        config["providers"] = {"fixture": provider}
+    config_path = home / ".config/opencode/opencode.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(json.dumps(config))
+    results = {"base": str(base), "workspace": str(workspace), "installer_revision": revision, "locations": {}, "bootstrap": "FAIL",
                "T1": "BLOCKED: no authorized isolated model execution/effective profile"}
     server = None
 
@@ -158,7 +202,7 @@ def main():
 
         projects = []
         for name in ("project-one", "project-two"):
-            repo = base / name
+            repo = workspace / name
             repo.mkdir()
             run(["git", "init", "-q", str(repo)])
             (repo / "README.md").write_text("Disposable smoke project\n")
@@ -183,7 +227,7 @@ def main():
                 assert config.read_text() == "schema: spec-driven\n# operator configuration\n"
                 assert legacy.read_text() == "# keep custom command\n"
             projects.append(repo)
-        worktree = base / "worktree with spaces"
+        worktree = workspace / "worktree with spaces"
         run(["git", "worktree", "add", "-qb", "smoke-worktree", str(worktree)], cwd=projects[0])
         # OpenSpec's generated integration was untracked in the source repo;
         # this independent disposable worktree needs its own authorized init.
@@ -203,13 +247,24 @@ def main():
             raise RuntimeError("No private OpenCode server URL")
         url = match.group()
 
-        def api(method, endpoint, cwd, body=None):
+        def api_command(method, endpoint, cwd, body=None):
             endpoint += ("&" if "?" in endpoint else "?") + urlencode({"location[directory]": str(cwd)})
             args = [cli, "--server", url, "api", method, endpoint]
             if body is not None:
                 args += ["--data", json.dumps(body)]
-            output = run(args, cwd=cwd, timeout=600 if endpoint.startswith("/api/experimental/session/") else 90)
+            return args
+
+        def api(method, endpoint, cwd, body=None):
+            timeout = 600 if endpoint.endswith("/wait") else 90
+            output = run(api_command(method, endpoint, cwd, body), cwd=cwd, timeout=timeout)
             return json.loads(output) if output.strip() else None
+
+        def reject_skill(endpoint, cwd, skill):
+            command = api_command("post", endpoint, cwd, {"id": skill, "resume": False})
+            result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=30)
+            detail = (result.stdout + result.stderr).lower()
+            if result.returncode == 0 or not re.search(r"not found|unknown skill|denied|404|403", detail):
+                raise RuntimeError(f"Retired skill {skill} did not receive a native rejection: {detail[:350]}")
 
         for location in locations:
             # Registry loading is asynchronous; the first location-scoped GET
@@ -219,6 +274,7 @@ def main():
                 skills = api("get", "/api/skill", location)
                 assert skills["location"]["directory"] == str(location), skills["location"]
                 skill_map = {item["id"]: item for item in skills["data"]}
+                assert not set(skill_map).intersection(RETIRED_SKILLS), f"retired skill in {location}"
                 if all(skill in skill_map for skill in (*ACTIONS.values(), *PACKAGE_SKILLS)):
                     break
                 if time.monotonic() > deadline:
@@ -247,13 +303,17 @@ def main():
                 record["invoked"][skill] = {"session_id": session_id,
                                               "skill_message": True}
             results["locations"][location.name] = record
-        recovery = setup(base / "native-shell-recovery", "resume-plan")
+        recovery = setup(workspace / "native-shell-recovery", "resume-plan")
         results["native_shell_recovery"] = recovery_probe(
             api, recovery, active / "scripts/worktree-reservation")
+        cases = dict.fromkeys(("journey", "resume-plan", args.case)) if args.case else ("journey", "resume-plan")
+        fixtures = {case: setup(workspace / case, case) for case in cases}
+        results["catalog_isolation"] = {case: catalog_probe(api, reject_skill, fixture)
+                                        for case, fixture in fixtures.items()}
         results["bootstrap"] = "PASS"
         if args.case:
-            fixture_dir = base / args.case
-            fixture = setup(fixture_dir, args.case)
+            fixture_dir = workspace / args.case
+            fixture = fixtures[args.case]
             trace = capture_opencode(api, fixture, {"providerID": "fixture", "id": args.model},
                                      agent=args.agent)
             (fixture_dir / "opencode-trace.json").write_text(json.dumps(trace, indent=2) + "\n")

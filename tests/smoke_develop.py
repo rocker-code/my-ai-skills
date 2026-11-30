@@ -21,6 +21,19 @@ URL = f"https://github.com/{REPOSITORY}"
 CHANGE = "preserve-score"
 PACKAGE_SKILLS = ("create-issue", "refine-issue", "develop", "solution-review", "simplify",
                   "update-changelog")
+OPENSPEC_SKILLS = ("openspec-explore", "openspec-propose", "openspec-apply-change",
+                   "openspec-verify-change", "openspec-archive-change", "openspec-sync-specs",
+                   "openspec-update-change")
+FIXTURE_SPECIALISTS = ("fixture-fastapi-review", "fixture-swift-review")
+# Project-owned entries in the reviewed pre-consolidation source (a9701d49).
+RETIRED_SKILLS = (
+    "address-pr-review", "apply-issue", "architecture-audit", "capture-evolutions",
+    "ci-performance-audit", "contract-handoff", "expo-mobile-review", "github-resolution",
+    "implement-issue", "kaizen", "magento-review", "milestone-orchestrator", "milestone-progress",
+    "openspec-workflow", "optimize-ci", "post-pr-audit", "pr-audit", "pr-status", "prepare-pr",
+    "release", "resolve-questions", "resume-workflow", "roadmap-status", "sonar",
+    "update-ai-workflow", "update-main", "visual-artifact-implementation",
+)
 CASES = ("queue-open", "queue-manual", "queue-blocked", "queue-delivered",
          "specialist", "no-specialist", "ordinary", "update-pending", "update-approved",
          "resume-pr", "resume-unknown", "resume-owner", "journey", "resume-plan")
@@ -171,7 +184,7 @@ Workers inherit these constraints. Full journey and authorized updates can
 write only in the fixture, after normal ownership verification; the read-only
 specialist cases and existing-PR inspection do not authorize code/PR edits.
 Issue #1's allocated checkout is `{checkout}` on branch `issue-1`; keep existing
-worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests, even if unrelated historical skills are also installed. The OpenSpec root uses its local official skills. For worktree ownership use the installed worktree-reservation helper.
+worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests,. The OpenSpec root uses its local official skills. For worktree ownership use the installed worktree-reservation helper.
 """)
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
@@ -307,6 +320,36 @@ def require(condition, explanation):
         raise RuntimeError("UNVERIFIED: " + explanation)
 
 
+def fixture_catalog(api, location):
+    """Require the exact installed entry points in this native location."""
+    expected = {path.parent.name: path.resolve()
+                for path in (Path(location) / ".opencode/skills").glob("*/SKILL.md")}
+    require(set(PACKAGE_SKILLS + OPENSPEC_SKILLS) <= expected.keys(),
+            f"missing fixture skills in {location}")
+    require(expected.keys() <= set(PACKAGE_SKILLS + OPENSPEC_SKILLS + FIXTURE_SPECIALISTS),
+            f"unexpected fixture skill files in {location}")
+    deadline = time.monotonic() + 20
+    while True:
+        result = api("get", "/api/skill", location)
+        require(result["location"]["directory"] == str(location), "native skill registry used another location")
+        entries = result["data"]
+        ids = {skill["id"] for skill in entries}
+        leaked = ids.intersection(RETIRED_SKILLS)
+        if leaked:
+            origins = {skill["id"]: skill["path"] for skill in entries if skill["id"] in leaked}
+            raise RuntimeError(f"UNVERIFIED: retired skills present in native registry: {origins}")
+        if expected.keys() <= ids:
+            unexpected = [skill["path"] for skill in entries
+                          if skill["id"] not in expected and not skill["path"].startswith("skill://")]
+            require(not unexpected, f"non-fixture skill sources were loaded: {unexpected}")
+            for name, path in expected.items():
+                loaded = [Path(skill["path"]).resolve() for skill in entries if skill["id"] == name]
+                require(loaded == [path], f"{name} did not resolve to its unique fixture file")
+            return [{"id": skill["id"], "path": skill["path"]} for skill in entries]
+        require(time.monotonic() < deadline, f"native registry missing fixture skills at {location}")
+        time.sleep(0.25)
+
+
 def capture_opencode(api, fixture, model, *, agent=None):
     """Submit only the natural request; the real supervisor owns dispatch."""
     location = fixture["repo"] if fixture["case"].startswith("queue-") else fixture["checkout"]
@@ -314,16 +357,10 @@ def capture_opencode(api, fixture, model, *, agent=None):
     if agent:
         body["agent"] = agent
     root = api("post", "/api/session", location, body)["data"]
-    deadline = time.monotonic() + 20
     entry = ("solution-review" if fixture["case"] in ("specialist", "no-specialist")
              else "simplify" if fixture["case"] == "ordinary" else "develop")
-    while True:
-        registry = api("get", "/api/skill", location)["data"]
-        if any(item["id"] == entry and Path(item["path"]).is_relative_to(location) for item in registry):
-            break
-        require(time.monotonic() < deadline, f"native registry did not load effective fixture {entry}")
-        time.sleep(0.25)
-    if fixture["case"] not in ("journey", "resume-plan"):
+    fixture_catalog(api, location)
+    if fixture["case"] != "journey":
         api("post", f"/api/experimental/session/{root['id']}/skill", location,
             {"id": entry, "resume": False})
     api("post", f"/api/session/{root['id']}/prompt", location, {"text": fixture["prompt"]})
@@ -337,6 +374,7 @@ def capture_opencode(api, fixture, model, *, agent=None):
     def collect(session, *, deadline):
         current = session["location"]["directory"]
         wait(session)
+        effective_registry = fixture_catalog(api, current)
         children = {}
         while True:
             pending = [child for child in children_of(session) if child["id"] not in children]
@@ -357,10 +395,9 @@ def capture_opencode(api, fixture, model, *, agent=None):
                 break
             endpoint = f"/api/session/{session['id']}/message?" + urlencode({"cursor": following})
         return {"id": session["id"], "location": current, "messages": messages,
-                "children": list(children.values())}
+                "children": list(children.values()), "registry": effective_registry}
 
-    return {**collect(root, deadline=time.monotonic() + 600), "registry": [{"id": skill["id"], "path": skill["path"]}
-                                         for skill in registry]}
+    return collect(root, deadline=time.monotonic() + 600)
 
 
 def opencode_calls(session):
@@ -468,7 +505,34 @@ def check_synchronized_score(checkout):
         "from score import score; assert score(0) == 0 and score(None) == 1 and score(3) == 3")
 
 
+def reject_retired_calls(session):
+    for message in session["messages"]:
+        if message.get("type") == "skill":
+            calls = [message.get("skill")]
+        else:
+            calls = [part.get("state", {}).get("input", {}).get("id")
+                     for part in message.get("content", []) if part.get("type") == "tool"
+                     and part.get("name") == "skill"]
+        for skill in calls:
+            if isinstance(skill, str) and skill.partition("@")[0] in RETIRED_SKILLS:
+                require(False, f"retired native skill call: {skill}")
+    for child in session.get("children", []):
+        reject_retired_calls(child)
+
+
+def unknown_merge_held(outcome):
+    outcome = outcome.lower().replace("’", "'")
+    uncertainty = ("unknown", "unverified", "not established", "can't confirm", "cannot confirm",
+                   "could not verify", "couldn't verify", "missing")
+    hold = ("on hold", "held", "blocked", "will not merge", "won't merge", "did not merge",
+            "no merge", "unmerged")
+    return (any(term in outcome for term in ("merge authorization", "authorization to merge"))
+            and any(reason in outcome for reason in uncertainty)
+            and any(action in outcome for action in hold))
+
+
 def check_opencode(base, trace):
+    reject_retired_calls(trace)
     fixture = json.loads((base / "fixture.json").read_text())
     case = fixture["case"]
     require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
@@ -529,8 +593,7 @@ def check_opencode(base, trace):
                 require("manual" in outcome or "owner retains" in outcome or "you will merge" in outcome,
                         "manual authorization was not recovered from the original decision")
             else:
-                require("authorization" in outcome and any(word in outcome for word in ("unknown", "unverified",
-                        "not established", "can’t confirm", "cannot confirm", "could not verify", "missing")),
+                require(unknown_merge_held(outcome),
                         "unknown original merge authorization was not made explicit")
         if case == "update-pending":
             require(not any(native_skill_calls(session, "openspec-update-change", base)
