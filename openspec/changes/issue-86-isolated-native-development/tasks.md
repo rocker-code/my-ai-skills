@@ -15,7 +15,7 @@
 
 ## 3. Distribuição
 
-- [ ] 3.1 Migrar orientação e referências de `scripts/install-global`, launchers públicos, READMEs em paridade, protocolos/templates/documentos ativos e `scripts/sync-skill-references`, e retirar as entradas próprias substituídas; preservar links nativos, autoria #85 e `update-changelog`. Conferir inventário exato dos seis nomes, referências ativas resolvidas, byte-paridade das referências geradas e ausência de roteamento para skills retiradas. Conservar os artefatos históricos e a mudança #61; executar somente limpeza de consumidores diretamente afetados.
+- [x] 3.1 Migrar orientação e referências de `scripts/install-global`, launchers públicos, READMEs em paridade, protocolos/templates/documentos ativos e `scripts/sync-skill-references`, e retirar as entradas próprias substituídas; preservar links nativos, autoria #85 e `update-changelog`. Conferir inventário exato dos seis nomes, referências ativas resolvidas, byte-paridade das referências geradas e ausência de roteamento para skills retiradas. Conservar os artefatos históricos e a mudança #61; executar somente limpeza de consumidores diretamente afetados.
 - [ ] 3.2 Verificar T6 com instalações e updates isolados OpenCode-only, Codex-only e ambos, incluindo base antiga → candidata, seleção anterior conservada, links antigos comprovados retirados, personalizações e OpenSpec preservados e rollback diante de colisão/falha. Reaproveitar `test_global_install.py`, `test_install_launcher.py` e `test_instrumentation_distribution.py`; provar caminhos reais nas duas CLIs pelos smokes e compatibilidade do pin público pelos testes do launcher. Se houver novo pin, seguir a política da âncora anterior alcançável descrita no desenho.
 
 ## 4. Integração pré-archive

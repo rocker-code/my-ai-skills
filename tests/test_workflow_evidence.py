@@ -438,14 +438,16 @@ class EvidenceTests(unittest.TestCase):
         current_final, _ = self.record("--required-gate", "local", "--selection", "all tests")
         review = self.repo.parent / "independent-review"
         self.git("worktree", "add", "--detach", str(review), "HEAD")
-        for evidence_id, expected_gate in ((current_focused, "not_required"), (current_final, "satisfied")):
+        for evidence_id, expected_gate, expected_exit in ((current_focused, "not_required", 3),
+                                                            (current_final, "satisfied", 0)):
             verified = self.cli("verify", evidence_id, "--format", "json", repo=review)
-            self.assertEqual(verified.returncode, 0, verified.stderr)
+            self.assertEqual(verified.returncode, expected_exit, verified.stdout)
             proof = json.loads(verified.stdout)
             self.assertEqual((proof["state"], proof["result"]), ("verified", "passed"))
             self.assertEqual(proof["obligations"][0]["gate"], expected_gate)
-        absent = self.cli("verify", "a" * 16, "--format", "json", repo=review)
-        self.assertNotEqual(absent.returncode, 0)
+        absent = self.cli("verify", "ev-20000101T000000Z-00000000", "--format", "json", repo=review)
+        self.assertEqual(absent.returncode, 3)
+        self.assertEqual(json.loads(absent.stdout)["state"], "incomplete")
 
     def test_later_commit_invalidates_final_gate(self):
         evidence_id, _ = self.record("--required-gate", "local")
