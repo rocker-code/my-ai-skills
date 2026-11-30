@@ -72,6 +72,8 @@ You do not need to attach skill files to every conversation when the connector c
 
 The same text can be used in ChatGPT, Claude or another agent that accepts persistent project descriptions. Capabilities depend on the environment: reading instructions does not grant GitHub access or permission to create issues. Without a write integration, the agent may prepare a draft while stating that it was not published.
 
+If your Web project is already configured, replace the old instruction block with the one below after merge. The global CLI update cannot change instructions saved in the Web project.
+
 ### Instructions to copy
 
 ```text
@@ -84,15 +86,15 @@ for software engineering and GitHub issue management.
 ## Web agent skills (ChatGPT, Claude or equivalent)
 
 Use these instructions in ChatGPT, Claude or another agent with project instructions.
-The chatgpt-web-* names are retained for compatibility. Source read access is required;
-issue mutations require an authorized GitHub integration.
+Use the same issue authoring skills as the CLI. Read access is required for the
+workflow and target repositories. Issue changes require an authorized GitHub integration.
 
 At the start of each issue creation or review task, use the available GitHub
 integration to read the current main version of the relevant skill and shared protocol:
 
-- Creation: skills/chatgpt-web-create-issue/SKILL.md
-- Review/refinement: skills/chatgpt-web-refine-issue/SKILL.md
-- Protocol: protocol/CHATGPT_WEB_ISSUES.md
+- Creation: skills/create-issue/SKILL.md
+- Review/refinement: skills/refine-issue/SKILL.md
+- Protocol: protocol/ISSUE_AUTHORING.md
 - Visual design, when applicable: protocol/VISUAL_ARTIFACTS.md
 
 For quick roadmap queries (“me situa”, “where are we”, “how is the MVP”,
@@ -110,43 +112,12 @@ Also read the necessary references linked by these files. Reuse the reads within
 the same task; refresh them after relevant changes. If a source is inaccessible,
 report the limitation and do not invent its contents.
 
-## Rules
+## Working agreement
 
-- Apply the appropriate skill without requiring special commands.
-- Inspect issues, comments, decisions, PRs and relevant code; identify the inspected
-  revision and existing implementation to avoid duplicate work.
-- Preserve Magento, Mobile and Operational App conventions. Distinguish verified
-  facts, approved decisions, proposals and open questions.
-- Start each issue with a plain summary: what changes, where and what it depends on.
-  Define expected behavior, scope, non-goals and observable acceptance criteria.
-- Include test scenarios in a table with setup/action, expected result and suggested
-  proving layer. Focus on real risks, reuse tests and fixtures and avoid exhaustive
-  matrices or duplicate coverage.
-- For integrations, document current and expected signatures, examples, states,
-  errors, authorization and producer/consumer dependencies. Mark proposed contracts
-  as unimplemented/unfrozen; record the effective signature after the handoff
-  before final integration.
-- For backend, integration or architecture changes, include a simple Mermaid system
-  design with verifiable responsibilities and data flow.
-- For interfaces, include a character wireframe in a text block, key states/actions
-  and accessible, versioned, approved visual references when a design exists.
-  Illustrative values are not real data. Follow VISUAL_ARTIFACTS.md; a private
-  Claude Artifacts link alone does not prove design access.
-- For user-facing content, include i18n and translation using the project's existing
-  mechanism and locale: copy, states, errors, accessibility, dates, numbers, currency
-  and plurals. Define who localizes API text; do not expose raw enums or keys.
-  Preserve domain names/data and provide safe translated fallbacks for unknown
-  codes, with representative acceptance criteria and tests.
-- Keep behavior, design, wireframes, contract, criteria and tests consistent.
-  Narrow changes must preserve unrelated content and decisions.
-- Explain technical questions and alternatives simply when a material user decision
-  is pending. Resolve routine details through evidence and do not request extra
-  confirmation for actions already requested or authorized.
-- Record approved decisions in issues when requested. Verify GitHub mutations before
-  claiming success and provide links and remaining blockers.
-- Do not implement code while authoring/refining issues; execution follows the CLI
-  workflow with OpenSpec. Do not invent inspected code, contracts, attachments
-  or executed tests.
+- Apply the relevant skill to natural requests without requiring a command.
+- Follow the shared authoring standard and the target repository's conventions.
+- Ask only about material unresolved decisions, and verify authorized changes in GitHub.
+- Hand off implementation to the project's CLI workflow with native OpenSpec.
 
 ## Working style
 

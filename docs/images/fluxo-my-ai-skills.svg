@@ -12,7 +12,7 @@
 <text x="96" y="345" font-size="23" fill="#e6edf3" font-weight="bold">Você descreve a necessidade</text>
 <text x="96" y="383" font-size="19" fill="#afc2cc" font-weight="normal">Funcionalidade, problema ou design.</text>
 <text x="96" y="413" font-size="19" fill="#afc2cc" font-weight="normal">As instruções apontam para as skills.</text>
-<text x="650" y="345" font-size="23" fill="#e6edf3" font-weight="bold">O agente aplica as skills Web</text>
+<text x="650" y="345" font-size="23" fill="#e6edf3" font-weight="bold">O agente usa as skills de autoria</text>
 <text x="650" y="383" font-size="19" fill="#afc2cc" font-weight="normal">Consulta código, decisões e contratos.</text>
 <text x="650" y="413" font-size="19" fill="#afc2cc" font-weight="normal">Define aceite, testes, design e i18n.</text>
 <text x="1200" y="345" font-size="23" fill="#e6edf3" font-weight="bold">A issue fica no GitHub</text>
@@ -22,7 +22,7 @@
 <path d="M607 363 L617 369 L607 375" fill="#65d4e4"/>
 <path d="M1123 369 L1167 369" stroke="#65d4e4" stroke-width="3" fill="none"/>
 <path d="M1157 363 L1167 369 L1157 375" fill="#65d4e4"/>
-<text x="96" y="462" font-size="19" fill="#65d4e4" font-weight="normal">chatgpt-web-create-issue  ·  chatgpt-web-refine-issue</text>
+<text x="96" y="462" font-size="19" fill="#65d4e4" font-weight="normal">create-issue  ·  refine-issue</text>
 <path d="M860 492 L860 535" stroke="#65d4e4" stroke-width="3" fill="none"/>
 <path d="M854 525 L860 535 L866 525" fill="#65d4e4"/>
 <rect x="70" y="540" width="1580" height="110" rx="18" fill="#1a2036" stroke="#8262e3" stroke-width="2"/>
