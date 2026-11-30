@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from workflow_evidence import (export_bundle, from_github, import_bundle, load_manifest, parse_pairs,
-                               publish, record, record_dir, register_hosted, store, verify_manifest)
+                               record, record_dir, register_hosted, store, verify_manifest)
 
 
 def main():
@@ -39,22 +39,19 @@ def main():
 
     verify = commands.add_parser("verify", help="inspect execution; exit 0 only for a satisfied required gate")
     verify.add_argument("evidence_id")
-    verify.add_argument("--from-github", metavar="ISSUE_OR_PR_URL")
+    verify.add_argument("--from-github", metavar="ISSUE_OR_PR_URL",
+                        help="read historical evidence metadata from GitHub comments")
     verify.add_argument("--base-branch", help="trusted protected target branch for hosted gate binding")
     verify.add_argument("--hosted-obligation", action="append", default=[],
                         help="consumer-required hosted obligation (repeatable; independent of producer metadata)")
     verify.add_argument("--tool", action="append", default=[])
     verify.add_argument("--env-id", action="append", default=[])
     verify.add_argument("--format", choices=("text", "json"), default="text")
-    for action in ("show", "export", "publish"):
+    for action in ("show", "export"):
         cmd = commands.add_parser(action)
         cmd.add_argument("evidence_id")
         if action == "export":
             cmd.add_argument("--output", type=Path, required=True)
-        if action == "publish":
-            targets = cmd.add_mutually_exclusive_group(required=True)
-            targets.add_argument("--issue")
-            targets.add_argument("--pr")
     importing = commands.add_parser("import", help="validate and import a tar.gz bundle")
     importing.add_argument("bundle", type=Path)
     listing = commands.add_parser("list", help="find evidence by obligation")
@@ -104,8 +101,6 @@ def main():
         print(export_bundle(checkout, args.evidence_id, args.output))
     elif args.action == "import":
         print(import_bundle(checkout, args.bundle))
-    elif args.action == "publish":
-        print(json.dumps(publish(checkout, args.evidence_id, args.issue or args.pr)))
     elif args.action == "list":
         for directory in sorted(store(checkout).glob("ev-*")):
             try:

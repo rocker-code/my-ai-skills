@@ -426,10 +426,6 @@ def public_projection(manifest):
     return result
 
 
-def comment_payload(projection):
-    return f"Test evidence {projection['evidence_id']}\n\n{MARKER}\n{START}\n{canonical(projection).decode()}\n{END}"
-
-
 def parse_comment(body):
     if MARKER not in body or START not in body or END not in body:
         return None
@@ -452,27 +448,8 @@ def comments(repo, number):
     return [item for page in pages for item in page]
 
 
-def publish(checkout, evidence_id, target):
-    manifest = load_manifest(record_dir(checkout, evidence_id))
-    if manifest.get("schema") != SCHEMA:
-        raise ValueError("unknown private evidence schema")
-    projection = public_projection(manifest)
-    repo, _, number = target_url(target)
-    if projection["repository"] != repo:
-        raise ValueError("target repository differs from evidence")
-    matches = [(item, parse_comment(item.get("body", ""))) for item in comments(repo, number)]
-    matches = [item for item, value in matches if value and value.get("evidence_id") == evidence_id]
-    if len(matches) > 1:
-        raise ValueError("duplicate evidence comments; refusing to overwrite")
-    body = comment_payload(projection)
-    if matches:
-        gh("api", "--method", "PATCH", f"repos/{repo}/issues/comments/{matches[0]['id']}", "-f", f"body={body}")
-    else:
-        gh("api", f"repos/{repo}/issues/{number}/comments", "-f", f"body={body}")
-    return projection
-
-
 def from_github(target, evidence_id):
+    """Read evidence metadata written by previous versions."""
     repo, _, number = target_url(target)
     values = [parse_comment(item.get("body", "")) for item in comments(repo, number)]
     values = [v for v in values if v and v.get("evidence_id") == evidence_id]

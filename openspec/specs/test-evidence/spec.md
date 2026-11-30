@@ -109,20 +109,16 @@ The helper SHALL export a registration as a single package (manifest, artifacts 
 - **WHEN** a package artifact has divergent checksum of the manifest
 - **THEN** the verification returns `incomplete` citing the artifact and the scope of recovery
 
-### Requirement: Metadata publication without sensitive content
-The publication SHALL construct a public projection of closed allowlist, not serialize the private manifest, in an idempotent hidden comment by `evidence_id`. SHALL reject invalid values of published fields and omit all other keys, including free/unknown. Logs, reports, environmental values and hashes of secret values MUST NOT be published. In the local manifest, sensitive argv SHALL be masked and environment variables registered only by allowed name.
+### Requirement: Evidence summaries in the PR description
+The workflow SHALL summarize validation in the PR description with the tested HEAD, obligation, result, evidence ID when available, and relevant check links. Logs and reports MUST remain with the execution or in explicitly shared evidence bundles. The helper MUST NOT write evidence comments. Sensitive command arguments SHALL remain masked and environment variables SHALL be recorded only by allowed name.
 
-#### Scenario: Published metadata
-- **WHEN** the implementer publishes a record in an issue
-- **THEN** there is a single comment with projection `my-ai-skills.test-evidence-public/v1` containing only `schema`, `evidence_id`, `kind`, `repository` owner/repo, `code.head` SHA, `status` and, only for hosted, `hosted.run_id` decimal and URL canonical `https://github.com/<owner>/<repo>/actions/runs/<run_id>` without query/fragment/userinfo; republish updates the same comment
+#### Scenario: Report current validation
+- **WHEN** delivery prepares or updates a PR after a verified execution
+- **THEN** it records the result in the PR description and uses the evidence ID or check link to reference the underlying proof
 
-#### Scenario: Secret in command
-- **WHEN** argv contains `--token=abc123`
-- **THEN** the stored manifest contains the masked value and the published projection does not contain argv
-
-#### Scenario: Free Strings and Extensions on the Manifest
-- **WHEN** selection, declared tool, extensions and unknown key contain strings that should not leave runtime
-- **THEN** none of them nor `command`, `obligations`, `runner`, `config_paths`, fingerprints/digests, `producer`, `correlation`, `artifacts`, logs or reports appear in the comment, even if the private manifest preserves these fields; fields included malformed prevent publication
+#### Scenario: Historical evidence
+- **WHEN** an existing comment is explicitly supplied as a source for historical verification
+- **THEN** the helper reads its metadata without changing the comment or treating it as approval
 
 ### Requirement: Verification states
 The verification SHALL return exactly one state per record — `verified`, `metadata_only`, `incomplete`, `stale`, `ambiguous` or `not_applicable` — with result (`passed`/`failed`), concrete motives and scope of recovery, on human output and JSON.
@@ -132,11 +128,11 @@ The verification SHALL return exactly one state per record — `verified`, `meta
 - **THEN** status is `verified`
 
 #### Scenario: Local metadata without log
-- **WHEN** only the projection of a local execution is available and the artifacts are not accessible
+- **WHEN** only a historical projection of a local execution is available and the artifacts are not accessible
 - **THEN** the status is `metadata_only` and the proof is not counted as verified
 
 #### Scenario: Launched hosted execution without local artifact
-- **WHEN** only hosted projection is available and `verify --from-github` confirms by API reliable repo, run_id terminal result and HEAD equal to SHA clean candidate
+- **WHEN** only a historical hosted projection is available and `verify --from-github` confirms by API reliable repo, run_id terminal result and HEAD equal to SHA clean candidate
 - **THEN** the **execution** can be `verified` with `passed`/`failed` derived from API without requiring local log; without confirmation the execution is `metadata_only`
 
 ### Requirement: Incomplete or inaccessible evidence remains unverified
