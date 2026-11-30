@@ -164,12 +164,12 @@ O workflow SHALL acionar a revisão OpenSpec existente apenas quando uma alegaç
 O limite de tentativas SHALL disparar investigação, não aprovação. Um episódio ativo com última tentativa `fail` MUST permanecer não aprovado; episódio histórico progredido SHALL permanecer não aprovado, mas não bloqueia sozinho a prontidão da obrigação ativa. `blocked` SHALL referenciar bloqueio válido do mesmo episódio. Skip, asserção enfraquecida ou `passed` sem referência à última tentativa `pass` do episódio MUST ser rejeitados.
 
 #### Scenario: Grupo pendente no handoff final
-- **WHEN** o handoff para `prepare-pr` contém episódio ativo cuja última tentativa falhou
-- **THEN** o verificador, no modo de handoff final, reporta o episódio como pendente ou bloqueado, nunca aprovado para PR
+- **WHEN** a validação existente usada pela entrega em `develop` contém episódio ativo cuja última tentativa falhou
+- **THEN** o verificador, no modo de handoff final, reporta o episódio como pendente ou bloqueado; a entrega em `develop` MUST parar a preparação do PR
 
 #### Scenario: Bloqueio corretamente classificado no handoff final
 - **WHEN** um episódio ativo com última tentativa falha tem resolução `blocked` referenciando bloqueio válido desse episódio
-- **THEN** `--final` retorna `valid=true`, `ready=false`, `status=blocked`, `blocker_state` correspondente, nenhuma violação e exit 1; `prepare-pr` não prossegue
+- **THEN** `--final` retorna `valid=true`, `ready=false`, `status=blocked`, `blocker_state` correspondente, nenhuma violação e exit 1; a entrega em `develop` não prossegue na preparação do PR
 
 #### Scenario: Bloqueio de outro grupo não resolve a falha
 - **WHEN** uma resolução `blocked` aponta bloqueio de outra obrigação ou episódio
@@ -190,6 +190,11 @@ O limite de tentativas SHALL disparar investigação, não aprovação. Um epis�
 #### Scenario: Resolução por enfraquecimento
 - **WHEN** um grupo é marcado resolvido por pular o teste ou enfraquecer a asserção
 - **THEN** o verificador rejeita a resolução
+
+#### Scenario: Verificação das tentativas antes de preparar o PR
+- **WHEN** houve falha repetida e a entrega em `develop` reconcilia o candidato para preparar o PR
+- **THEN** reutiliza o único registro de tentativas ligado às obrigações da matriz e exige `valid=true`, `ready=true` e exit 0 de `attempt-log check --final`; resultado indisponível, inválido ou não pronto impede preparar o PR
+- **AND** o revisor independente, quando exigido, confere tentativas, resultado e provas referenciadas sem converter validade estrutural, bloqueio ou replanejamento pendente em aprovação
 
 ### Requirement: Validade estrutural não é prontidão para PR
 O verificador SHALL emitir `valid` para estrutura/regras e `ready` para aprovação do episódio ativo de cada obrigação. `groups` SHALL preservar episódios históricos progredidos sem os marcar aprovados. No `--final`, episódio ativo pendente, bloqueado ou replan pendente SHALL produzir `ready=false`, exit 1 e `NOT READY FOR PR`, mesmo com `valid=true`. Somente `valid=true && ready=true` SHALL retornar exit 0; entrada malformada retorna exit 2.

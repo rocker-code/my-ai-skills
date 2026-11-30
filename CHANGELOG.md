@@ -4,6 +4,8 @@
 
 ### Alterado
 
+- A skill `develop` passa a coordenar planejamento e entrega em sessões nativas separadas no OpenCode e no Codex, com retomada pelo SHA verificado e fila sequencial. A revisão de solução entra antes de Propose, e a entrega exige a suíte local no HEAD final. A atualização global migra o catálogo para seis skills próprias e preserva o perfil OpenSpec. [#86](https://github.com/rocker-code/my-ai-skills/issues/86)
+
 - As skills `create-issue` e `refine-issue` passam a atender Web e CLI com um único padrão de autoria. Projetos Web existentes precisam atualizar o bloco de instruções do README. [#85](https://github.com/rocker-code/my-ai-skills/issues/85)
 
 ## [0.1.0] - 2026-11-27
