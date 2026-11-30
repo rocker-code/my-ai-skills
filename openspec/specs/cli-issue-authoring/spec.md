@@ -1,31 +1,41 @@
 # cli-issue-authoring Specification
 
 ## Purpose
-Garantir que pedidos naturais de autoria no CLI produzam issues com o padrão existente do Web, sem alterar o ciclo de implementação.
+Garantir que pedidos naturais de autoria no Web e no CLI produzam issues verificáveis com um padrão compartilhado e preservem o ciclo de implementação.
 
 ## Requirements
 
 ### Requirement: Autoria CLI com padrão compartilhado
-O agente CLI SHALL aplicar o padrão de autoria e o template atuais do protocolo Web ao criar ou refinar issues, com evidências, critérios observáveis e cenários proporcionais ao risco.
+Web e CLI SHALL usar as skills `create-issue` e `refine-issue` e aplicar um único padrão de autoria voltado a um agente que recebe a issue em uma sessão nova.
 
 #### Scenario: Pedido natural de criação no CLI
-- **WHEN** o usuário pede para criar uma issue no OpenCode, Codex CLI ou Claude Code
-- **THEN** a entrada de criação exige resumo, comportamento, escopo e não objetivos, evidências/revisão e tabela de cenários com camada sugerida
-- **AND** contratos, system design, wireframe e i18n são exigidos apenas quando aplicáveis
+- **WHEN** o usuário pede para criar uma issue no CLI
+- **THEN** a issue apresenta contexto, comportamento, escopo, decisões, dependências aplicáveis, critérios observáveis e cenários proporcionais ao risco
+- **AND** uma issue simples pode agrupar itens e omitir seções sem conteúdo aplicável
+- **AND** um contrato, system design, wireframe, design aprovado ou i18n aplicável permanece explícito
+
+#### Scenario: Pedido natural de criação no Web
+- **WHEN** o usuário pede para criar a mesma issue no Web
+- **THEN** o agente segue o mesmo padrão de comportamento, aceite e cenários usado no CLI
 
 #### Scenario: Refinamento pontual
-- **WHEN** o usuário pede uma revisão pontual de issue pelo CLI
-- **THEN** o agente aplica o mesmo padrão preservando decisões e conteúdo fora do escopo autorizado
+- **WHEN** o usuário pede uma revisão pontual de issue
+- **THEN** o agente atualiza os pontos afetados e preserva decisões e conteúdo fora do escopo
 
 ### Requirement: Compatibilidade e limite de execução
-A autoria CLI SHALL preservar as entradas Web e encerrar no backlog, sem iniciar implementação ou OpenSpec e sem exigir confirmações extras para publicação já autorizada.
+A autoria SHALL encerrar no backlog, usar acesso GitHub autorizado para publicar, verificar a alteração e relatar lacunas de acesso ou evidência.
 
 #### Scenario: Migração de instruções sem mudar o Web
-- **WHEN** o pacote é atualizado com o suporte de autoria CLI
-- **THEN** skills e protocolos Web permanecem inalterados e pedidos de implementação continuam no fluxo existente
+- **WHEN** a distribuição é atualizada e o projeto Web consulta as instruções vigentes
+- **THEN** existem duas entradas de autoria e a configuração Web referencia essas mesmas entradas
+- **AND** pedidos de execução continuam no fluxo existente, com Explore e Propose responsáveis pelo planejamento da solução
+
+#### Scenario: Integração de escrita indisponível
+- **WHEN** o usuário solicita publicação e o agente não tem acesso autorizado de escrita
+- **THEN** o agente entrega um rascunho e informa que a publicação não ocorreu
 
 ### Requirement: Referências portáveis
-As skills de autoria CLI SHALL receber cópias sincronizadas dos protocolos de autoria e referências visuais para funcionar também quando distribuídas isoladamente.
+As skills de autoria SHALL receber cópias geradas das referências necessárias quando distribuídas isoladamente.
 
 #### Scenario: Sincronização repetida
 - **WHEN** as referências são geradas duas vezes

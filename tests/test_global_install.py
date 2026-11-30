@@ -535,6 +535,40 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertIn("state=already current", repeated.stdout)
         self.assertEqual((self.home / ".config/opencode/AGENTS.md").read_bytes(), before)
 
+    def test_update_retires_web_issue_skills_for_both_agents(self):
+        agents = ("opencode", "codex")
+        canonical = ("create-issue", "refine-issue")
+        retired = tuple("chatgpt-web-" + name for name in canonical)
+        for name in retired:
+            skill = self.source / "skills" / name
+            skill.mkdir()
+            (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+        self.git("add", "skills")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org",
+                 "commit", "-qm", "legacy Web authoring skills")
+        legacy_revision = self.git("rev-parse", "HEAD").stdout.strip()
+
+        installed = self.install(revision=legacy_revision, agents=agents)
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        skill_roots = (self.home / ".config/opencode/skills", self.home / ".agents/skills")
+        for root in skill_roots:
+            for name in retired:
+                self.assertTrue((root / name / "SKILL.md").is_file())
+
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org",
+                 "revert", "--no-edit", legacy_revision)
+        revision = self.git("rev-parse", "HEAD").stdout.strip()
+        updated = self.install(revision=revision, agents=agents)
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+        protocol = (self.source / "protocol/ISSUE_AUTHORING.md").read_bytes()
+        for root in skill_roots:
+            for name in retired:
+                self.assertFalse((root / name).exists())
+                self.assertFalse((root / name).is_symlink())
+            for name in canonical:
+                self.assertTrue((root / name / "SKILL.md").is_file())
+                self.assertEqual((root / name / "references/ISSUE_AUTHORING.md").read_bytes(), protocol)
+
     def test_update_removes_retired_helpers_without_touching_personal_files(self):
         retired = ("workflow-event", "workflow-report", "workflow_events.py", "workflow_metrics.py")
         for name in retired:

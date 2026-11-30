@@ -27,10 +27,8 @@ REFERENCES = {
     "post-pr-audit": ("protocol/REVIEW_POLICY.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
     "pr-audit": ("protocol/REVIEW_POLICY.md", "protocol/CI_PERFORMANCE.md", "protocol/TEST_STRATEGY.md"),
     "resolve-questions": ("templates/github/decision.md",),
-    "chatgpt-web-create-issue": ("protocol/CHATGPT_WEB_ISSUES.md", "protocol/VISUAL_ARTIFACTS.md"),
-    "chatgpt-web-refine-issue": ("protocol/CHATGPT_WEB_ISSUES.md", "protocol/VISUAL_ARTIFACTS.md"),
-    "create-issue": ("protocol/CHATGPT_WEB_ISSUES.md", "protocol/VISUAL_ARTIFACTS.md"),
-    "refine-issue": ("protocol/CHATGPT_WEB_ISSUES.md", "protocol/VISUAL_ARTIFACTS.md"),
+    "create-issue": ("protocol/ISSUE_AUTHORING.md", "protocol/VISUAL_ARTIFACTS.md", "protocol/INCREMENTAL_DELIVERY.md"),
+    "refine-issue": ("protocol/ISSUE_AUTHORING.md", "protocol/VISUAL_ARTIFACTS.md", "protocol/INCREMENTAL_DELIVERY.md"),
     "kaizen": ("protocol/CI_PERFORMANCE.md",),
     "ci-performance-audit": ("protocol/CI_PERFORMANCE.md",),
     "optimize-ci": ("protocol/CI_PERFORMANCE.md", "skills/ci-performance-audit/references/magento.md"),
@@ -172,11 +170,11 @@ assert not list(Path(sys.argv[3]).glob("my-ai-skills-tomli-*"))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.checkout(root)
-            (root / "protocol/CHATGPT_WEB_ISSUES.md").unlink()
+            (root / "protocol/ISSUE_AUTHORING.md").unlink()
             result = self.run_sync(root)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("reference source not found:", result.stderr)
-            self.assertIn("protocol/CHATGPT_WEB_ISSUES.md", result.stderr)
+            self.assertIn("protocol/ISSUE_AUTHORING.md", result.stderr)
             self.assertNotIn("Synchronized skill references", result.stdout)
 
     def test_distribution_has_no_retired_workflow_collector(self):
