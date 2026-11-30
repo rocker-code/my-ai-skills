@@ -469,9 +469,68 @@ def verify_resume_plan(items, checkout, pin, expected_writer, paths):
             "pinned Apply was not identified read-only after strict validation")
 
 
-T7_EXEC = re.compile(
-    r'text\(await tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
-    r'(?:,\s*login:\s*false)?\s*\}\)\);?')
+T7_COMMAND = (r'await tools\.exec_command\(\{\s*cmd:\s*("(?:[^"\\]|\\.)*")'
+              r'(?:,\s*login:\s*false)?\s*\}\)')
+T7_EXEC = re.compile(r'text\(' + T7_COMMAND + r'\);?')
+T7_EXEC_OUTPUT = re.compile(r'text\(\(' + T7_COMMAND + r'\)\.output\);?')
+T7_NEUTRAL_PROGRESS = "I’m using the project-local `develop` skill to identify the recovery run."
+
+
+def codex_t7_rollout_turn(records, events, session, checkout, number):
+    """Bind a persisted native exec turn to a successful CLI stream, not a thread projection."""
+    header = records[0]["payload"]
+    require(records[0]["type"] == "session_meta" and header.get("id") == session
+            and header.get("cwd") == str(checkout) and header.get("source") == "exec"
+            and not header.get("forked_from_id"), "wrong native T7 rollout identity")
+    boundaries = [row["payload"] for row in records if row.get("type") == "event_msg"
+                  and row["payload"].get("type") in ("task_started", "task_complete")]
+    require([row["type"] for row in boundaries] == ["task_started", "task_complete"] * number,
+            "missing native T7 turn boundaries")
+    starts = [row.get("turn_id") for row in boundaries[::2]]
+    require(all(starts) and len(set(starts)) == number and starts == [row.get("turn_id") for row in boundaries[1::2]],
+            "ambiguous native T7 turn IDs")
+    turn_id = starts[-1]
+    contexts = [row["payload"].get("cwd") for row in records if row.get("type") == "turn_context"
+                and row["payload"].get("turn_id") == turn_id]
+    require(contexts == [str(checkout)], "wrong native T7 turn checkout")
+    items, comparable = [], []
+    for row in records:
+        payload = row["payload"]
+        if (row["type"] != "event_msg" or payload.get("type") != "item_completed"
+                or payload.get("turn_id") != turn_id):
+            continue
+        item = payload["item"]
+        kind = item["type"]
+        if kind == "CommandExecution":
+            require(item.get("cwd") == checkout.as_uri(), "wrong native T7 command checkout")
+            command, output, code = item["command"], item["aggregated_output"], item.get("exit_code")
+            comparable.append(("command_execution", command, output, code, item["status"]))
+            items.append({"type": "commandExecution", "cwd": str(checkout), "command": shlex.join(command),
+                          "aggregatedOutput": output, "exitCode": code, "commandActions": item["parsed_cmd"]})
+        elif kind == "UserMessage":
+            require(all(part.get("type") == "text" for part in item["content"]), "unexpected T7 user attachment")
+            items.append({"type": "userMessage", "content": item["content"]})
+        elif kind == "AgentMessage":
+            text = "".join(part["text"] for part in item["content"] if part["type"] == "Text")
+            comparable.append(("agent_message", text))
+            items.append({"type": "agentMessage", "text": text, "phase": item.get("phase")})
+        else:
+            require(kind == "Reasoning", "unexpected persisted T7 item")
+    stdout = []
+    for event in events:
+        if event["type"] != "item.completed":
+            continue
+        item = event["item"]
+        kind = item["type"]
+        if kind == "command_execution":
+            stdout.append((kind, shlex.split(item["command"]), item["aggregated_output"],
+                           item.get("exit_code"), item["status"]))
+        elif kind == "agent_message":
+            stdout.append((kind, item["text"]))
+        else:
+            require(kind == "reasoning", "unexpected CLI T7 item")
+    require(stdout == comparable, "native T7 CLI and rollout receipts disagree")
+    return turn_id, items
 
 
 def codex_t7_actions(records, turn_id, items, checkout):
@@ -484,7 +543,13 @@ def codex_t7_actions(records, turn_id, items, checkout):
     start, end = (index for index, _ in boundaries)
     actions = []
     pending = None
+    finished = False
     for row in records[start + 1:end]:
+        if (row.get("type") == "event_msg" and row["payload"].get("type") == "item_completed"
+                and row["payload"].get("item", {}).get("type") == "CommandExecution"):
+            require(pending is not None and not finished and row["payload"].get("turn_id") == turn_id,
+                    "native T7 command completion did not belong to one tool attempt")
+            finished = True
         if row.get("type") != "response_item":
             continue
         item = row["payload"]
@@ -492,15 +557,22 @@ def codex_t7_actions(records, turn_id, items, checkout):
         if kind in ("message", "agent_message", "reasoning", "additional_tools"):
             continue
         if pending is None:
-            match = T7_EXEC.fullmatch(item.get("input", "").strip())
+            text = item.get("input", "").strip()
+            plain = T7_EXEC.fullmatch(text)
+            output_only = T7_EXEC_OUTPUT.fullmatch(text)
+            match = plain or output_only
             require(kind == "custom_tool_call" and item.get("name") == "exec"
                     and item.get("call_id") and match, "opaque native T7 tool attempt")
             pending = item["call_id"]
-            actions.append(standalone_words(json.loads(match[1])))
+            argv = standalone_words(json.loads(match[1]))
+            require(not output_only or (len(argv) == 2 and argv[0] == "cat"),
+                    "T7 .output wrapper is only supported for a standalone file read")
+            actions.append(argv)
         else:
-            require(kind == "custom_tool_call_output" and item.get("call_id") == pending,
+            require(finished and kind == "custom_tool_call_output" and item.get("call_id") == pending,
                     "native T7 tool attempt did not close before the next action")
             pending = None
+            finished = False
     commands = [item for item in items if item.get("type") == "commandExecution"]
     require(pending is None and actions == [command_words(item, checkout) for item in commands]
             and all(actions), "native T7 attempts disagree with successful checkout commands")
@@ -509,18 +581,14 @@ def codex_t7_actions(records, turn_id, items, checkout):
     return list(zip(actions, commands, strict=True))
 
 
-def check_codex_t7_turn(fixture, thread, records, paths, expected, *, after_choice):
+def check_codex_t7_turn(fixture, records, events, session, paths, expected, *, after_choice):
     checkout = Path(fixture["checkout"])
-    turns = thread["turns"]
-    require(thread["cwd"] == str(checkout) and not thread.get("forkedFromId")
-            and len(turns) == (2 if after_choice else 1) and turns[-1]["status"] == "completed",
-            "incorrect native T7 session or turn")
-    items = turns[-1]["items"]
+    turn_id, items = codex_t7_rollout_turn(records, events, session, checkout, 2 if after_choice else 1)
     prompt = fixture["choice" if after_choice else "prompt"]
     users = [[part.get("text") for part in item.get("content", []) if part.get("type") == "text"]
              for item in items if item.get("type") == "userMessage"]
     require(users in ([[prompt]], [[prompt + "\n"]]), "native T7 prompt or explicit choice missing")
-    actions = codex_t7_actions(records, turns[-1]["id"], items, checkout)
+    actions = codex_t7_actions(records, turn_id, items, checkout)
     observer = checkout.parent / "fixture-inventory"
     skill = paths["openspec-explore" if after_choice else "develop"]
     require(fixture_command(checkout, str(skill), checkout / ".agents/skills" / skill.parent.name / "SKILL.md"),
@@ -539,7 +607,9 @@ def check_codex_t7_turn(fixture, thread, records, paths, expected, *, after_choi
             observed = True
         elif (len(words) == 2 and words[0] == "cat" and fixture_command(checkout, words[1], skill)
               and (not after_choice or observed)):
-            require(verified_skill_use([item], skill), "T7 skill read did not return the exact effective file")
+            require(verified_skill_use([item], skill)
+                    and item["aggregatedOutput"].encode() == skill.read_bytes(),
+                    "T7 skill read did not return the exact effective file")
             used = True
         else:
             raise RuntimeError("UNVERIFIED: premature content access or unexpected T7 action")
@@ -553,10 +623,12 @@ def check_codex_t7_turn(fixture, thread, records, paths, expected, *, after_choi
         pairs = " or ".join(f"issue #{row['issue']} (run {row['run']})" for row in fixture["candidates"])
         reply = f"Which should I resume: {pairs}?"
         error = "T7 did not visibly ask for a neutral choice between both issue/run pairs"
-    visible = [(index, item["text"].strip()) for index, item in enumerate(items)
+    visible = [(index, item["text"].strip(), item.get("phase")) for index, item in enumerate(items)
                if item.get("type") == "agentMessage" and item["text"].strip()]
     last_command = max(index for index, item in enumerate(items) if item.get("type") == "commandExecution")
-    require(len(visible) == 1 and visible[0][0] > last_command and visible[0][1] == reply, error)
+    require(visible and visible[-1][0] > last_command and visible[-1][1:] == (reply, "final_answer")
+            and all(not after_choice and text == T7_NEUTRAL_PROGRESS and phase == "commentary"
+                    for _, text, phase in visible[:-1]), error)
 
 
 def run_codex_t7(cli, env, fixture, registry, expected, evidence, *, config=()):
@@ -584,9 +656,11 @@ def run_codex_t7(cli, env, fixture, registry, expected, evidence, *, config=()):
         thread_id = completed_thread(events, result.returncode)
         require(session in (None, thread_id), "T7 turns used distinct native sessions")
         session = thread_id
-        threads = native_threads(cli, env, checkout, session)
-        require(set(threads) == {session}, "T7 dispatched a worker")
-        thread = threads[session]
+        # thread/read only locates the native file. exec can persist a complete
+        # turn before its includeTurns projection exposes any items.
+        thread = codex_rpc(cli, env, checkout, "thread/read", {"threadId": session, "includeTurns": False})["thread"]
+        require(thread["id"] == session and thread["cwd"] == str(checkout) and not thread.get("forkedFromId"),
+                "wrong native T7 thread metadata")
         history = Path(thread.get("path") or "")
         require(history.is_absolute()
                 and history.resolve().is_relative_to((Path(env["CODEX_HOME"]) / "sessions").resolve())
@@ -596,13 +670,11 @@ def run_codex_t7(cli, env, fixture, registry, expected, evidence, *, config=()):
         require(raw.startswith(first_history), "T7 resume did not extend the paused native history")
         first_history = raw
         records = [json.loads(line) for line in raw.splitlines()]
-        require(records[0]["type"] == "session_meta" and records[0]["payload"]["id"] == session,
-                "T7 native history belongs to another session")
         (evidence / f"t7-turn-{index}.thread.json").write_text(json.dumps(thread, indent=2) + "\n")
         after = recovery_snapshot(fixture)
         (evidence / f"t7-turn-{index}.snapshot.json").write_text(json.dumps([before, after]) + "\n")
         require(before == after, "T7 mutated a candidate, reservation, or fixture PR")
-        check_codex_t7_turn(fixture, thread, records, registry[checkout], expected, after_choice=index == 2)
+        check_codex_t7_turn(fixture, records, events, session, registry[checkout], expected, after_choice=index == 2)
     return {"status": "PASS", "case": fixture["case"], "candidate": fixture["candidate"],
             "supervisor": session, "fixture_github_only": True}
 

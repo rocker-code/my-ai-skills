@@ -48,48 +48,65 @@ class NativeCodexSmokeTests(unittest.TestCase):
                             "I read the OpenSpec Explore instructions without making changes.")
 
             def simulate(label, actions, *, error=None, opaque=False, early=False, different=False,
-                         first_reply=question, second_reply=confirmation, commentary=None, pauses=False):
+                         first_reply=question, second_reply=confirmation, commentary=None, pauses=False,
+                         cli_mismatch=False, inventory_wrapper=False):
                 evidence = base / label
                 evidence.mkdir()
-                turns = []
                 supplied = []
-                records = [{"type": "session_meta", "payload": {"id": "root"}}]
+                records = [{"type": "session_meta", "payload": {"id": "root", "cwd": str(checkout),
+                                                                "source": "exec", "forked_from_id": None}}]
 
                 def native(command, *, cwd, env, input, stdout, stderr, timeout):
-                    second = bool(turns)
+                    second = bool(supplied)
                     prompt = input.decode()
                     supplied.append(prompt)
                     if second:
                         self.assertEqual(command[-3:], ["resume", "root", "-"])
-                    turn_id = str(len(turns))
-                    items = [{"type": "userMessage", "content": [{"type": "text", "text": prompt}]}]
-                    if not second and commentary:
-                        items.append({"type": "agentMessage", "text": commentary})
+                    turn_id = str(len(supplied))
+                    events = [{"type": "thread.started", "thread_id": "other" if second and different else "root"}]
+
+                    def completed(item, cli_item=None):
+                        records.append({"type": "event_msg", "payload": {"type": "item_completed",
+                                        "turn_id": turn_id, "item": item}})
+                        if cli_item is not None:
+                            events.append({"type": "item.completed", "item": cli_item})
+
+                    def message(text, phase):
+                        completed({"type": "AgentMessage", "content": [{"type": "Text", "text": text}],
+                                   "phase": phase}, {"type": "agent_message", "text": text})
+
                     records.append({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn_id}})
+                    records.append({"type": "turn_context", "payload": {"turn_id": turn_id, "cwd": str(cwd)}})
+                    completed({"type": "UserMessage", "content": [{"type": "text", "text": prompt}]})
+                    if not second and commentary:
+                        message(commentary, "commentary")
                     for index, (argv, output) in enumerate(actions if second else initial + (chosen[1:] if early else [])):
                         shell = shlex.join(argv)
-                        tool = f"text(await tools.exec_command({{cmd:{json.dumps(shell)}}}))"
+                        call = f"await tools.exec_command({{cmd:{json.dumps(shell)}}})"
+                        tool = f"text(({call}).output)" if argv[0] == "cat" or inventory_wrapper else f"text({call})"
                         if second and opaque and index == 0:
                             tool = "text(await tools.exec_command({cmd:getDynamicInput()}))"
                         records.append({"type": "response_item", "payload": {"type": "custom_tool_call",
                                         "name": "exec", "input": tool, "call_id": str(index)}})
-                        items.append({"type": "commandExecution", "cwd": str(cwd), "exitCode": 0,
-                                      "command": shlex.join(["/bin/bash", "-lc", shell]), "aggregatedOutput": output,
-                                      "commandActions": [{"type": "read", "path": argv[1]}] if argv[0] == "cat" else []})
+                        native_argv = ["/bin/bash", "-lc", shell]
+                        completed({"type": "CommandExecution", "cwd": cwd.as_uri(), "exit_code": 0,
+                                   "command": native_argv, "aggregated_output": output, "status": "completed",
+                                   "parsed_cmd": [{"type": "read", "path": argv[1]}] if argv[0] == "cat" else []},
+                                  {"type": "command_execution", "command": shlex.join(native_argv),
+                                   "aggregated_output": "mismatched" if cli_mismatch else output,
+                                   "exit_code": 0, "status": "completed"})
                         records.append({"type": "response_item", "payload": {"type": "custom_tool_call_output",
                                         "call_id": str(index)}})
-                    items.append({"type": "agentMessage", "text": second_reply if second else first_reply})
+                    message(second_reply if second else first_reply, "final_answer")
                     records.append({"type": "event_msg", "payload": {"type": "task_complete", "turn_id": turn_id}})
-                    turns.append({"id": turn_id, "status": "completed", "items": items})
                     history.write_text("".join(json.dumps(row) + "\n" for row in records))
-                    stdout.write((json.dumps({"type": "thread.started",
-                                              "thread_id": "other" if second and different else "root"})
-                                  + '\n{"type":"turn.completed"}\n').encode())
+                    events.append({"type": "turn.completed"})
+                    stdout.write("".join(json.dumps(event) + "\n" for event in events).encode())
                     return subprocess.CompletedProcess(command, 0)
 
-                thread = {"id": "root", "cwd": str(checkout), "path": str(history), "turns": turns}
+                thread = {"id": "root", "cwd": str(checkout), "path": str(history), "turns": []}
                 with patch.object(smoke.subprocess, "run", side_effect=native), patch.object(
-                        smoke, "native_threads", return_value={"root": thread}), patch.object(
+                        smoke, "codex_rpc", return_value={"thread": thread}) as rpc, patch.object(
                         smoke, "recovery_snapshot", return_value="untouched"):
                     if error is None:
                         self.assertEqual(smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
@@ -98,12 +115,19 @@ class NativeCodexSmokeTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, error):
                             smoke.run_codex_t7("codex", {"CODEX_HOME": str(home)}, fixture,
                                               {checkout: paths}, expected, evidence)
+                    self.assertTrue(all(call.args[-1] == {"threadId": "root", "includeTurns": False}
+                                        for call in rpc.call_args_list))
                 self.assertEqual(supplied, [fixture["prompt"]] + ([] if pauses else [fixture["choice"]]))
 
-            simulate("pass", chosen)
+            simulate("pass", chosen, commentary="I’m using the project-local `develop` skill to identify the recovery run.")
             simulate("early before choice", chosen, error="premature content", early=True, pauses=True)
             simulate("early after choice", list(reversed(chosen)), error="premature content")
             simulate("opaque call", chosen, error="opaque native T7", opaque=True)
+            simulate("inventory output wrapper", chosen, error=".output wrapper is only supported", pauses=True,
+                     inventory_wrapper=True)
+            simulate("CLI disagreement", chosen, error="CLI and rollout receipts disagree", pauses=True, cli_mismatch=True)
+            simulate("altered Explore bytes", [chosen[0], (chosen[1][0], chosen[1][1] + "extra\n")],
+                     error="did not return the exact effective file")
             simulate("wrong session", chosen, error="distinct native sessions", different=True)
             simulate("preselection in reply", chosen, error="neutral choice", pauses=True,
                      first_reply=f"I selected issue #1. {question}")
