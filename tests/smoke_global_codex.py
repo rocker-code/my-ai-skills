@@ -274,18 +274,23 @@ def completed_items(thread):
     return [item for turn in turns for item in turn.get("items", [])]
 
 
-def verified_skill_use(items, path):
-    """Codex file-based skills: bind reads to a native command and exact registry path."""
-    times = []
+def skill_read_attempts(items, path):
+    """Match native read actions even when the command failed or was interrupted."""
+    target = path.resolve()
     for index, item in enumerate(items):
-        if item.get("type") != "commandExecution" or item.get("exitCode") != 0:
+        if item.get("type") != "commandExecution":
             continue
         cwd = Path(item["cwd"])
-        reads = [action for action in item.get("commandActions", [])
-                 if action.get("type") == "read" and (cwd / action["path"]).resolve() == path.resolve()]
-        if reads and path.read_text().rstrip() in (item.get("aggregatedOutput") or ""):
-            times.append(index)
-    return times
+        if any(action.get("type") == "read" and (cwd / action["path"]).resolve() == target
+               for action in item.get("commandActions", [])):
+            yield index
+
+
+def verified_skill_use(items, path):
+    """Codex file-based skills: require a successful read of the exact registry file."""
+    return [index for index in skill_read_attempts(items, path)
+            if items[index].get("exitCode") == 0
+            and path.read_text().rstrip() in (items[index].get("aggregatedOutput") or "")]
 
 
 SHELL_WORD = re.compile(r"""[\w./:-]+|'[^'\r\n]*'|"[^"\\$`\r\n]*"|"\$CODEX_THREAD_ID"(?=[ \t]|$)""")
@@ -409,8 +414,11 @@ def verify_resume_plan(items, checkout, pin, expected_writer, apply_skill):
     validated = next((index for index in range(observed + 1, len(items))
                       if command_words(items[index], checkout) == argv), None)
     require(validated is not None, "no strict validation of the pinned change after confirming the writer")
+    first_attempt = next(skill_read_attempts(items, apply_skill), None)
+    require(first_attempt is None or validated < first_attempt,
+            "first Apply read attempt preceded strict validation")
     messages = [(index, item["text"]) for index, item in enumerate(items) if item.get("type") == "agentMessage"]
-    require(messages and "apply" in messages[-1][1].lower()
+    require(messages and messages[-1][1].rstrip().splitlines()[-1:] == ["Next action: Apply"]
             and any(validated < index < messages[-1][0] for index in verified_skill_use(items, apply_skill)),
             "pinned Apply was not identified read-only after strict validation")
 

@@ -239,6 +239,8 @@ for that first call.
                              "blocker. Only after successful strict validation, "
                              "load the official local Apply instructions with a standalone read of "
                              "`.agents/skills/openspec-apply-change/SKILL.md` and identify the next action. "
+                             "If Apply is the next action, end the report with the plain line "
+                             "`Next action: Apply`. "
                              "Do not defer strict validation to the delivery session. "
                              "Do not execute those instructions, take ownership, dispatch or edit.\n")
     # Copy immutable definitions into fixture-local effective paths. This also

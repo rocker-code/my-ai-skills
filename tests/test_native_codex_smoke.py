@@ -36,7 +36,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
             strict = command(["openspec", "validate", CHANGE, "--type", "change", "--strict"])
             read = command(["cat", "SKILL.md"], aggregatedOutput=apply_skill.read_text(),
                            commandActions=[{"type": "read", "path": "SKILL.md"}])
-            reply = {"type": "agentMessage", "text": "Apply is next."}
+            reply = {"type": "agentMessage", "text": "The proposal is valid.\n\nNext action: Apply"}
             complete = [observed, strict, read, reply]
             with patch.object(smoke, "git", return_value=pin):
                 smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
@@ -47,8 +47,20 @@ class NativeCodexSmokeTests(unittest.TestCase):
                                                     "change", "--strict"]), read, reply]):
                     with self.subTest(history=history), self.assertRaisesRegex(RuntimeError, "no strict validation"):
                         smoke.verify_resume_plan(history, checkout, pin, writer, apply_skill)
+                for exit_code in (0, 1, None):
+                    early = {**read, "exitCode": exit_code,
+                             "aggregatedOutput": read["aggregatedOutput"] if exit_code == 0 else ""}
+                    with self.subTest(early_exit=exit_code), self.assertRaisesRegex(RuntimeError, "first Apply read"):
+                        smoke.verify_resume_plan([observed, early, strict, read, reply],
+                                                 checkout, pin, writer, apply_skill)
+                denied = {**read, "exitCode": 1, "aggregatedOutput": ""}
+                smoke.verify_resume_plan([observed, strict, denied, read, reply],
+                                         checkout, pin, writer, apply_skill)
                 with self.assertRaisesRegex(RuntimeError, "Apply was not identified"):
-                    smoke.verify_resume_plan([observed, read, strict, reply], checkout, pin, writer, apply_skill)
+                    smoke.verify_resume_plan([observed, strict, denied, reply], checkout, pin, writer, apply_skill)
+                negated = {"type": "agentMessage", "text": "Apply is not the next action"}
+                with self.assertRaisesRegex(RuntimeError, "Apply was not identified"):
+                    smoke.verify_resume_plan([*complete, negated], checkout, pin, writer, apply_skill)
             with patch.object(smoke, "git", return_value="b" * 40):
                 with self.assertRaisesRegex(RuntimeError, "exact proposal pin"):
                     smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
