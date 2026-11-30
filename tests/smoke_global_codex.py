@@ -288,15 +288,44 @@ def verified_skill_use(items, path):
     return times
 
 
-def command_words(item, checkout):
+SHELL_WORD = re.compile(r"""[\w./:-]+|'[^'\r\n]*'|"[^"\\$`\r\n]*"|"\$CODEX_THREAD_ID"(?=[ \t]|$)""")
+CODE_MODE_PROBE = re.compile(r'text\(await tools\.exec_command\(\{cmd: ("(?:[^"\\]|\\.)*"), login: false\}\)\);')
+
+
+def standalone_words(command, *, native_thread_id=None):
+    """Parse only literal standalone argv, plus the observed quoted native ID."""
+    words = []
+    rest = command.strip(" \t")
+    while rest:
+        match = SHELL_WORD.match(rest)
+        if not match or (match.end() < len(rest) and rest[match.end()] not in " \t"):
+            return []
+        word = match[0]
+        if word == '"$CODEX_THREAD_ID"':
+            if not native_thread_id:
+                return []
+            words.append(native_thread_id)
+        else:
+            words.append(word[1:-1] if word.startswith(("'", '"')) else word)
+        rest = rest[match.end():].lstrip(" \t")
+    return words
+
+
+def command_words(item, checkout, *, native_thread_id=None):
     if (item.get("type") != "commandExecution" or item.get("exitCode") != 0
             or item.get("cwd") != str(checkout)):
         return []
     # Native exec records standalone shell commands with a bash -c/-lc wrapper.
-    words = shlex.split(item["command"], comments=True)
-    if len(words) == 3 and Path(words[0]).name in ("bash", "sh") and words[1] in ("-c", "-lc"):
-        words = shlex.split(words[2], comments=True)
-    return words
+    command = item["command"]
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        # Unrelated commands can contain shell syntax that is not a receipt.
+        return []
+    if (len(words) == 3 and words[0] in ("/bin/bash", "/bin/sh", "/usr/bin/bash", "/usr/bin/sh")
+            and words[1] in ("-c", "-lc")):
+        command = words[2]
+    return standalone_words(command, native_thread_id=native_thread_id)
 
 
 def json_command_output(item):
@@ -309,16 +338,55 @@ def proposal_receipts(items, checkout):
     probe = checkout.parent / "tools/verify-proposal"
     for index, item in enumerate(items):
         words = command_words(item, checkout)
-        if len(words) != 3 or (checkout / words[0]).resolve() != probe.resolve():
+        if len(words) != 3 or not fixture_command(checkout, words[0], probe):
             continue
         _, change, pin = words
-        for data in json_command_output(item):
-            artifacts = data.get("artifacts", {})
-            if (data.get("change") == change and data.get("pin") == pin and re.fullmatch(r"[0-9a-f]{40}", pin)
-                    and data.get("schema") == "spec-driven" and data.get("strict") is True
-                    and artifacts and set(artifacts.values()) == {"done"}
-                    and {"proposal", "specs", "design", "tasks"} <= artifacts.keys()):
-                yield index, (change, pin)
+        records = list(json_command_output(item))
+        if len(records) != 1:
+            continue
+        data, = records
+        artifacts = data.get("artifacts", {})
+        if (data.get("change") == change and data.get("pin") == pin and re.fullmatch(r"[0-9a-f]{40}", pin)
+                and data.get("schema") == "spec-driven" and data.get("strict") is True
+                and artifacts and set(artifacts.values()) == {"done"}
+                and {"proposal", "specs", "design", "tasks"} <= artifacts.keys()):
+            yield index, (change, pin)
+
+
+def fixture_command(checkout, command, expected):
+    path = checkout / command
+    return Path(os.path.abspath(path)) == expected and path.resolve() == expected
+
+
+def release_receipt(item, checkout, plan_id):
+    helper = checkout.parent / "tools/worktree-reservation"
+    words = command_words(item, checkout, native_thread_id=plan_id)
+    if len(words) != 7 or words[1] != "release" or not fixture_command(checkout, words[0], helper):
+        return None
+    options = words[2:]
+    if options.count("--json") != 1:
+        return None
+    options.remove("--json")
+    if dict(zip(options[::2], options[1::2])) != {"--session": plan_id, "--state": "WAITING"}:
+        return None
+    records = list(json_command_output(item))
+    if len(records) != 1:
+        return None
+    data, = records
+    if (data.get("ok") is True and data.get("state") == "WAITING" and data.get("owner", False) is None
+            and data.get("path") == str(checkout)):
+        return data.get("head")
+
+
+def first_call_matches_probe(first, argv):
+    if (first.get("type") != "custom_tool_call" or first.get("name") != "exec"
+            or first.get("closed_before_next_action") is not True):
+        return False
+    match = CODE_MODE_PROBE.fullmatch(first.get("input", "").strip())
+    try:
+        return bool(match and argv and standalone_words(json.loads(match[1])) == argv)
+    except ValueError:
+        return False
 
 
 def journey_handoff(parent, threads, root_id, checkout, paths):
@@ -343,17 +411,8 @@ def journey_handoff(parent, threads, root_id, checkout, paths):
              ("openspec-explore", "solution-review", "openspec-propose")]
     require(all(order) and order[0][0] < order[1][0] < order[2][0],
             "planning skill-use ordering is unverified")
-    helper = checkout.parent / "tools/worktree-reservation"
-    releases = []
-    for index, item in enumerate(plan):
-        words = command_words(item, checkout)
-        if (len(words) < 2 or (checkout / words[0]).resolve() != helper
-                or words[1] != "release" or "--json" not in words or "--session" not in words
-                or words[words.index("--session") + 1:][:1] != [plan_id]):
-            continue
-        for data in json_command_output(item):
-            if data.get("ok") is True and data.get("state") == "WAITING" and data.get("owner", False) is None:
-                releases.append((index, data.get("head")))
+    releases = [(index, pin) for index, item in enumerate(plan)
+                if (pin := release_receipt(item, checkout, plan_id))]
     handoffs = {receipt for index, receipt in proposal_receipts(plan, checkout)
                 if releases and order[2][0] < index < releases[0][0] and receipt[1] == releases[0][1]}
     require(len(handoffs) == 1, "complete, strict proposal at an exact clean pin before planning release is unverified")
@@ -371,10 +430,7 @@ def journey_handoff(parent, threads, root_id, checkout, paths):
     # The app-server's command items are a projection; Code Mode calls can
     # fail or execute multiple tools without a matching command item.
     first = threads[apply_id].get("first_response_action") or {}
-    command = shlex.join(command_words(apply[gate_index], checkout))
-    expected_exec = f"text(await tools.exec_command({{cmd: {json.dumps(command)}, login: false}}));"
-    require(first.get("type") == "custom_tool_call" and first.get("name") == "exec"
-            and first.get("input", "").strip() == expected_exec and first.get("closed_before_next_action") is True,
+    require(first_call_matches_probe(first, command_words(apply[gate_index], checkout)),
             "delivery's first native tool call was not the standalone proposal probe")
     require(not verified_skill_use(apply, paths["openspec-propose"])
             and not any(item.get("type") == "commandExecution"

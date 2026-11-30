@@ -151,6 +151,57 @@ class NativeCodexSmokeTests(unittest.TestCase):
         self.assertEqual(list(smoke.worker_events(legacy, "other")), [])
         self.assertEqual(list(smoke.worker_events({**modern, "kind": "interrupted"}, "supervisor")), [])
 
+    def test_command_receipts_reject_non_standalone_and_malformed_shell(self):
+        checkout = Path("/fixture/issue one")
+        complete = "../tools/verify-proposal preserve-score " + "a" * 40
+        for invalid in (complete + " && true", complete + ";true", complete + " | true",
+                        complete + "\ntrue", complete + " # comment", complete + " > output",
+                        complete.replace("preserve-score", '"$(printf preserve-score)"'),
+                        "CODEX_THREAD_ID=spoofed " + complete, "cat <<'EOF'\nnot a receipt's text\nEOF",
+                        "cat 'unclosed"):
+            item = {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                    "command": shlex.join(["/bin/bash", "-c", invalid])}
+            with self.subTest(command=invalid):
+                self.assertEqual(smoke.command_words(item, checkout), [])
+                self.assertEqual(list(smoke.proposal_receipts([item], checkout)), [])
+
+    def test_release_receipt_uses_only_planner_bound_native_thread_expansion(self):
+        checkout = Path("/fixture/issue one")
+        planner = "01a22a67-7598-7350-bd15-eaee7dc5d3f4"
+        pin = "a" * 40
+        data = {"ok": True, "state": "WAITING", "owner": None, "head": pin, "path": str(checkout)}
+        command = '../tools/worktree-reservation release --session "$CODEX_THREAD_ID" --state WAITING --json'
+        receipt = {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                   "command": shlex.join(["/bin/bash", "-c", command]), "aggregatedOutput": json.dumps(data)}
+        self.assertEqual(smoke.release_receipt(receipt, checkout, planner), pin)
+        for invalid in (command.replace('"$CODEX_THREAD_ID"', "'$CODEX_THREAD_ID'"),
+                        command.replace('"$CODEX_THREAD_ID"', "wrong-worker"),
+                        command.replace("--state WAITING", "--state RETAINED"),
+                        command + " && true"):
+            with self.subTest(command=invalid):
+                item = {**receipt, "command": shlex.join(["/bin/bash", "-c", invalid])}
+                self.assertIsNone(smoke.release_receipt(item, checkout, planner))
+        wrong_cwd = {**receipt, "cwd": str(checkout.parent)}
+        wrong_output_path = {**receipt, "aggregatedOutput": json.dumps({**data, "path": str(checkout.parent)})}
+        self.assertIsNone(smoke.release_receipt(wrong_cwd, checkout, planner))
+        self.assertIsNone(smoke.release_receipt(wrong_output_path, checkout, planner))
+
+    def test_first_code_mode_probe_compares_exact_shell_argv(self):
+        probe = "/fixture/tools/verify-proposal"
+        pin = "a" * 40
+        argv = [probe, "preserve-score", pin]
+        command = f"'{probe}' 'preserve-score' '{pin}'"
+        def response(cmd):
+            return {"type": "custom_tool_call", "name": "exec", "closed_before_next_action": True,
+                    "input": f"text(await tools.exec_command({{cmd: {json.dumps(cmd)}, login: false}}));"}
+        self.assertTrue(smoke.first_call_matches_probe(response(command + " "), argv))
+        for invalid in (response(command + "; true"), response(command + "\ntrue"),
+                        response(command.replace(pin, "b" * 40)),
+                        {**response(command), "closed_before_next_action": False},
+                        {**response(command), "input": response(command)["input"] + "text('second action');"}):
+            with self.subTest(input=invalid):
+                self.assertFalse(smoke.first_call_matches_probe(invalid, argv))
+
     @unittest.skipUnless(shutil.which("openspec"), "the native OpenSpec CLI is required for this fixture")
     def test_strict_validation_without_design_cannot_authorize_apply_dispatch(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -209,7 +260,8 @@ class NativeCodexSmokeTests(unittest.TestCase):
             refusal = command([probe, CHANGE, incomplete_pin], rejected.stdout, rejected.returncode)
             release = command([base / "tools/worktree-reservation", "release", "--session", "plan",
                                "--state", "WAITING", "--json"],
-                              json.dumps({"ok": True, "state": "WAITING", "owner": None, "head": complete_pin}))
+                              json.dumps({"ok": True, "state": "WAITING", "owner": None, "head": complete_pin,
+                                          "path": str(checkout)}))
             planning = [read(name) for name in ("openspec-explore", "solution-review", "openspec-propose")]
             parent = [activity("plan", "started"), activity("plan", "completed"), receipt,
                       activity("apply", "started"), activity("apply", "completed")]
