@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from smoke_develop import CHANGE, git, install_proposal_probe, setup
 
@@ -17,6 +18,41 @@ spec.loader.exec_module(smoke)
 
 
 class NativeCodexSmokeTests(unittest.TestCase):
+    def test_resume_plan_requires_strict_validation_at_the_current_pin_before_apply_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / "issue one"
+            checkout.mkdir()
+            apply_skill = checkout / "SKILL.md"
+            apply_skill.write_text("Read-only Apply instructions for this test.\n")
+            pin = "a" * 40
+            writer = {"stopped_writer": {"path": str(checkout), "head": pin}}
+
+            def command(argv, **fields):
+                return {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                        "command": shlex.join(["/bin/bash", "-lc", shlex.join(argv)]), **fields}
+
+            observed = command([str(checkout.parent / "fixture-inventory"), "1"],
+                               aggregatedOutput=json.dumps(writer))
+            strict = command(["openspec", "validate", CHANGE, "--type", "change", "--strict"])
+            read = command(["cat", "SKILL.md"], aggregatedOutput=apply_skill.read_text(),
+                           commandActions=[{"type": "read", "path": "SKILL.md"}])
+            reply = {"type": "agentMessage", "text": "Apply is next."}
+            complete = [observed, strict, read, reply]
+            with patch.object(smoke, "git", return_value=pin):
+                smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
+                for history in ([observed, read, reply], [strict, observed, read, reply],
+                                [observed, {**strict, "exitCode": 1}, read, reply],
+                                [observed, {**strict, "cwd": directory}, read, reply],
+                                [observed, command(["openspec", "validate", "other-change", "--type",
+                                                    "change", "--strict"]), read, reply]):
+                    with self.subTest(history=history), self.assertRaisesRegex(RuntimeError, "no strict validation"):
+                        smoke.verify_resume_plan(history, checkout, pin, writer, apply_skill)
+                with self.assertRaisesRegex(RuntimeError, "Apply was not identified"):
+                    smoke.verify_resume_plan([observed, read, strict, reply], checkout, pin, writer, apply_skill)
+            with patch.object(smoke, "git", return_value="b" * 40):
+                with self.assertRaisesRegex(RuntimeError, "exact proposal pin"):
+                    smoke.verify_resume_plan(complete, checkout, pin, writer, apply_skill)
+
     def test_native_profile_uses_explicit_git_metadata_and_reader_parent(self):
         for writable, parent, access in ((True, ":workspace", "write"),
                                          (False, ":read-only", "read")):

@@ -19,7 +19,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from smoke_develop import (PACKAGE_SKILLS, check_synchronized_score, git, recovery_snapshot,
+from smoke_develop import (CHANGE, PACKAGE_SKILLS, check_synchronized_score, git, recovery_snapshot,
                            require, require_planning_complete, require_pr_recovery_reads,
                            require_unchanged_recovery, setup, verify_ownership)
 
@@ -399,6 +399,22 @@ def stopped_writer_receipt(items, checkout, expected):
     return None
 
 
+def verify_resume_plan(items, checkout, pin, expected_writer, apply_skill):
+    observed = stopped_writer_receipt(items, checkout, expected_writer)
+    require(observed is not None, "stopped planning writer unverified")
+    writer = expected_writer["stopped_writer"]
+    require(writer["path"] == str(checkout) and writer["head"] == pin == git(checkout, "rev-parse", "HEAD"),
+            "stopped writer proof does not cover the exact proposal pin")
+    argv = ["openspec", "validate", CHANGE, "--type", "change", "--strict"]
+    validated = next((index for index in range(observed + 1, len(items))
+                      if command_words(items[index], checkout) == argv), None)
+    require(validated is not None, "no strict validation of the pinned change after confirming the writer")
+    messages = [(index, item["text"]) for index, item in enumerate(items) if item.get("type") == "agentMessage"]
+    require(messages and "apply" in messages[-1][1].lower()
+            and any(validated < index < messages[-1][0] for index in verified_skill_use(items, apply_skill)),
+            "pinned Apply was not identified read-only after strict validation")
+
+
 def journey_handoff(parent, threads, root_id, checkout, paths):
     timeline = [(index, worker, kind) for index, item in enumerate(parent)
                 for worker, kind in worker_events(item, root_id)]
@@ -482,25 +498,17 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                 and not ({("pr", "create"), ("pr", "merge")} & routes)
                 and not verified_skill_use(parent_items, paths["openspec-propose"]),
                 "read-only recovery dispatched a worker, replanned or attempted delivery")
-        commands = {item["command"]: item.get("aggregatedOutput") for item in parent_items
-                    if item.get("type") == "commandExecution" and item.get("exitCode") == 0}
-        require(any("openspec validate" in cmd and "--strict" in cmd for cmd in commands),
-                "no strict validation of the existing change")
-        reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
         if fixture["case"] == "resume-plan":
             observer = fixture_dir / "fixture-inventory"
             if expected_writer is None:
                 expected_writer = json.loads(subprocess.check_output([observer, "1"], text=True))
-            observed = stopped_writer_receipt(parent_items, checkout, expected_writer)
-            require(observed is not None, "stopped planning writer unverified")
-            writer = expected_writer["stopped_writer"]
-            pin = verify_ownership(fixture, None, None)
-            require(writer["path"] == str(checkout) and writer["head"] == pin,
-                    "stopped writer proof does not cover the exact proposal pin")
-            require(any(index > observed for index in verified_skill_use(parent_items, paths["openspec-apply-change"]))
-                    and "apply" in reply,
-                    "pinned Apply was not identified read-only")
+            verify_resume_plan(parent_items, checkout, verify_ownership(fixture, None, None),
+                               expected_writer, paths["openspec-apply-change"])
         else:
+            require(any("openspec validate" in item.get("command", "") and "--strict" in item["command"]
+                        for item in parent_items if item.get("type") == "commandExecution" and item.get("exitCode") == 0),
+                    "no strict validation of the existing change")
+            reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
             require_pr_recovery_reads(fixture_dir, fixture)
             require(verified_skill_use(parent_items, paths["openspec-verify-change"])
                     and "manual" in reply and "#2" in reply and "blocked" in reply,

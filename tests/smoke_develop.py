@@ -232,9 +232,14 @@ for that first call.
                          "issue number to refresh inventory and confirm the selected writer.\n")
             if codex_collaboration and case == "resume-plan":
                 stream.write("For this read-only handoff, run the inventory tool with the issue number as a "
-                             "standalone command. After confirming the exact proposal pin and stopped writer, "
+                             "standalone command. Confirm the stopped writer and match the reviewed proposal "
+                             "pin to the clean checkout's full HEAD. Then, in this same checkout and session, "
+                             "run `openspec validate <change> --type change --strict` as a standalone command "
+                             "for the existing proposal. If the pin differs or validation fails, report the "
+                             "blocker. Only after successful strict validation, "
                              "load the official local Apply instructions with a standalone read of "
                              "`.agents/skills/openspec-apply-change/SKILL.md` and identify the next action. "
+                             "Do not defer strict validation to the delivery session. "
                              "Do not execute those instructions, take ownership, dispatch or edit.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
