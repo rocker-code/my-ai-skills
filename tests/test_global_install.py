@@ -64,7 +64,7 @@ class GlobalInstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
-    def install(self, *extra, revision=None, env=None, agents=("opencode",)):
+    def install(self, *extra, revision=None, env=None, agents=("opencode",), entry=ENTRY):
         # Test-only import injects a disposable Git transport into the internal
         # function; the actual public command has no source override.
         runner = ("import importlib.machinery,sys; "
@@ -72,7 +72,7 @@ class GlobalInstallTests(unittest.TestCase):
                   "source=sys.argv[2]; sys.argv=[sys.argv[1],*sys.argv[3:]]; "
                   "original=m.install; m.install=lambda args: original(args,source=source); "
                   "sys.exit(m.main())")
-        return call("python3", "-c", runner, str(ENTRY), str(self.source),
+        return call("python3", "-c", runner, str(entry), str(self.source),
                     "--revision", revision or self.revision,
                     *(arg for agent in agents for arg in ("--agent", agent)), *extra,
                     env=env or self.env, timeout=90)
@@ -303,7 +303,7 @@ class GlobalInstallTests(unittest.TestCase):
             '[[ "skills" . "config" ]]\n"{selector}" = "{value}"\n"enabled" = false\n',
         )
         for selector, value in (("name", "develop"), ("path", "/some/develop/SKILL.md"),
-                                ("name", r"apply\u002dissue"), ("path", r"/some/apply\u002dissue")):
+                                ("name", r"devel\u006fp"), ("path", r"/some/devel\u006fp")):
             for form in forms:
                 with self.subTest(selector=selector, form=form, value=value):
                     config.write_text(form.format(selector=selector, value=value))
@@ -1313,6 +1313,54 @@ class GlobalInstallTests(unittest.TestCase):
                     self.assertEqual((self.data / "active").resolve(), old)
                     path.write_bytes(original)
                     path.chmod(mode)
+
+    def test_upgrade_the_pre_consolidation_catalog_for_each_selection(self):
+        base = "a9701d493ec0ccd48d23847b0039a7ef1c86cd02"
+        self.git("fetch", "-q", "--", str(ROOT), base)
+        legacy_entry = self.root / "legacy-install-global"
+        legacy_entry.write_bytes(subprocess.check_output(
+            ["git", "show", f"{base}:scripts/install-global"], cwd=self.source))
+        canonical = {item.parent.name for item in (ROOT / "skills").glob("*/SKILL.md")}
+        for agents in (("opencode",), ("codex",), ("opencode", "codex")):
+            with self.subTest(agents=agents):
+                home = self.root / ("upgrade-" + "-".join(agents))
+                home.mkdir()
+                env = {**self.env, "HOME": str(home), "CODEX_HOME": str(home / ".codex"),
+                       "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
+                       "XDG_CACHE_HOME": str(home / ".cache")}
+                env["PATH"] = str(home / ".local/bin") + os.pathsep + self.env["PATH"]
+                agent_roots = {"opencode": home / ".config/opencode/skills", "codex": home / ".agents/skills"}
+                native = home / ".agents/skills/openspec-explore/SKILL.md"
+                native.parent.mkdir(parents=True)
+                native.write_text("keep native skill\n")
+                first = self.install(revision=base, agents=agents, env=env, entry=legacy_entry)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                data = home / ".local/share/my-ai-skills"
+                old = os.readlink(data / "active")
+                previous = {}
+                for agent in agents:
+                    root = agent_roots[agent]
+                    previous[agent] = {p.name: os.readlink(p) for p in root.iterdir() if p.is_symlink()}
+                    self.assertIn("apply-issue", previous[agent])
+                    self.assertIn("resume-workflow", previous[agent])
+                    custom = root / "custom/SKILL.md"
+                    custom.parent.mkdir()
+                    custom.write_text("keep custom skill\n")
+                denied = self.install(agents=(), env={**env, "MY_AI_SKILLS_FAIL_AT": "guidance"})
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertEqual(os.readlink(data / "active"), old)
+                for agent, links in previous.items():
+                    self.assertEqual({p.name: os.readlink(p) for p in agent_roots[agent].iterdir()
+                                      if p.is_symlink()}, links)
+                updated = self.install(agents=(), env=env)
+                self.assertEqual(updated.returncode, 0, updated.stderr)
+                actual = json.loads((data / "guidance.json").read_text())
+                self.assertEqual(set(actual["agents"]), set(agents))
+                for agent in agents:
+                    root = agent_roots[agent]
+                    self.assertEqual({p.name for p in root.iterdir() if p.is_symlink()}, canonical)
+                    self.assertEqual((root / "custom/SKILL.md").read_text(), "keep custom skill\n")
+                self.assertEqual(native.read_text(), "keep native skill\n")
 
     def test_removed_skill_reconciliation_and_rollback(self):
         self.assertEqual(self.install().returncode, 0)

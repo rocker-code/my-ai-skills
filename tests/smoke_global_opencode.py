@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real OpenCode V2/OpenSpec smoke in an isolated HOME; no model credentials.
+"""OpenCode V2/OpenSpec native bootstrap in an isolated HOME; no model credentials.
 
 Run: python3 tests/smoke_global_opencode.py
 Prints the retained disposable evidence directory. Never writes to the real HOME.
@@ -27,7 +27,7 @@ def main():
     if not cli or not openspec:
         raise RuntimeError("Real opencode V2 and openspec CLIs required")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    base = Path(tempfile.mkdtemp(prefix="smoke-global-opencode-", dir="/tmp/opencode"))
+    base = Path(tempfile.mkdtemp(prefix="smoke-global-opencode-"))
     home = base / "home"
     home.mkdir()
     tools = base / "tools"
@@ -41,7 +41,8 @@ def main():
                XDG_STATE_HOME=str(home / ".local/state"), OPENSPEC_TELEMETRY="0",
                 PYTHONDONTWRITEBYTECODE="1",
                OPENCODE_PASSWORD=secrets.token_hex(24))
-    results = {"base": str(base), "installer_revision": revision, "locations": {}, "status": "FAIL"}
+    results = {"base": str(base), "installer_revision": revision, "locations": {}, "bootstrap": "FAIL",
+               "T1": "BLOCKED: no authorized isolated model execution/effective profile"}
     server = None
 
     def run(args, cwd=ROOT, timeout=90):
@@ -137,21 +138,20 @@ def main():
                 skills = api("get", "/api/skill", location)
                 assert skills["location"]["directory"] == str(location), skills["location"]
                 skill_map = {item["id"]: item for item in skills["data"]}
-                if all(skill in skill_map for skill in ACTIONS.values()) and "apply-issue" in skill_map and "resume-workflow" in skill_map:
+                if all(skill in skill_map for skill in (*ACTIONS.values(), "develop")):
                     break
                 if time.monotonic() > deadline:
                     raise RuntimeError(f"Discovery timeout in {location}: {set(skill_map)}")
                 time.sleep(0.5)
-            assert Path(skill_map["resume-workflow"]["path"]).resolve() == (
-                active / "skills/resume-workflow/SKILL.md").resolve()
-            assert Path(skill_map["apply-issue"]["path"]).resolve() == (
-                active / "skills/apply-issue/SKILL.md").resolve()
+            assert Path(skill_map["develop"]["path"]).resolve() == (
+                active / "skills/develop/SKILL.md").resolve()
             record = {"directory": str(location),
                       "skills": {skill: skill_map[skill]["path"] for skill in ACTIONS.values()},
-                      "global_skill": skill_map["apply-issue"]["path"], "invoked": {}}
-            for action, skill in ACTIONS.items():
-                assert Path(skill_map[skill]["path"]).resolve() == (
-                    location / ".agents/skills" / skill / "SKILL.md").resolve()
+                      "global_skill": skill_map["develop"]["path"], "invoked": {}}
+            for skill in (*ACTIONS.values(), "develop"):
+                if skill != "develop":
+                    assert Path(skill_map[skill]["path"]).resolve() == (
+                        location / ".agents/skills" / skill / "SKILL.md").resolve()
                 session = api("post", "/api/session", location,
                               {"location": {"directory": str(location)}})["data"]
                 assert session["location"]["directory"] == str(location)
@@ -161,11 +161,11 @@ def main():
                 messages = api("get", f"/api/session/{session_id}/message", location)["data"]
                 assert any(msg.get("type") == "skill" and msg.get("skill") == skill
                            and msg.get("text") for msg in messages)
-                record["invoked"][action] = {"session_id": session_id,
+                record["invoked"][skill] = {"session_id": session_id,
                                               "skill_message": True}
             results["locations"][location.name] = record
-        results["status"] = "PASS"
-        print("PASS: real OpenCode/OpenSpec discovery and invocation in two projects + worktree")
+        results["bootstrap"] = "PASS"
+        print("BOOTSTRAP PASS: native develop/OpenSpec discovery and invocation. T1 BLOCKED.")
     except Exception as exc:
         results["error"] = repr(exc)
         raise
