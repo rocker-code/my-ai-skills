@@ -136,6 +136,17 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "UNVERIFIED"):
                     smoke.completed_items({**thread, "turns": turns})
 
+    def test_native_collaboration_receipts_keep_child_identity(self):
+        modern = {"type": "subAgentActivity", "agentThreadId": "worker"}
+        legacy = {"type": "collabAgentToolCall", "senderThreadId": "supervisor",
+                  "tool": "spawnAgent", "receiverThreadIds": ["worker"]}
+        for kind in ("started", "completed"):
+            self.assertEqual(list(smoke.worker_events({**modern, "kind": kind}, "supervisor")),
+                             [("worker", kind)])
+        self.assertEqual(list(smoke.worker_events(legacy, "supervisor")), [("worker", "started")])
+        self.assertEqual(list(smoke.worker_events(legacy, "other")), [])
+        self.assertEqual(list(smoke.worker_events({**modern, "kind": "interrupted"}, "supervisor")), [])
+
     def test_shared_runtime_policy_has_no_cross_agent_fallback(self):
         policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()
         for phrase in ("without `resume`, `fork`", "thread/session ID",

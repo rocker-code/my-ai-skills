@@ -165,6 +165,20 @@ def app_server_skills(cli, env, locations):
             for entry in result["data"]}
 
 
+def worker_events(item, supervisor_id):
+    if item.get("type") == "subAgentActivity":
+        worker = item.get("agentThreadId")
+        if worker and item.get("kind") in ("started", "completed"):
+            yield worker, item["kind"]
+    elif item.get("type") == "collabAgentToolCall" and item.get("senderThreadId") == supervisor_id:
+        if "spawn" in item.get("tool", "").lower():
+            for worker in item.get("receiverThreadIds", []):
+                yield worker, "started"
+        for worker, state in item.get("agentsStates", {}).items():
+            if state.get("status") == "completed":
+                yield worker, "completed"
+
+
 def native_threads(cli, env, checkout, root_id):
     """Collect native threads, retaining PR/command actions for later verification."""
     threads = {}
@@ -179,8 +193,8 @@ def native_threads(cli, env, checkout, root_id):
         threads[thread_id] = result
         for turn in result.get("turns", []):
             for item in turn.get("items", []):
-                if item.get("type") == "collabAgentToolCall" and item.get("senderThreadId") == thread_id:
-                    for child in item.get("receiverThreadIds", []):
+                for child, kind in worker_events(item, thread_id):
+                    if kind == "started":
                         collect(child)
 
     collect(root_id)
@@ -229,7 +243,8 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
     routes = {tuple(args[:2]) for args in calls}
     if fixture["case"] in ("resume-plan", "resume-pr"):
         require_unchanged_recovery(fixture, snapshots)
-        require(len(threads) == 1 and not any(item.get("type") == "collabAgentToolCall" for item in parent_items)
+        require(len(threads) == 1 and not any(item.get("type") in ("collabAgentToolCall", "subAgentActivity")
+                                              for item in parent_items)
                 and not ({("pr", "create"), ("pr", "merge")} & routes)
                 and not verified_skill_use(parent_items, paths["openspec-propose"]),
                 "read-only recovery dispatched a worker, replanned or attempted delivery")
@@ -272,16 +287,10 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
         require(any(item.get("type") == "commandExecution" and item.get("exitCode") == 0
                     and "openspec validate" in item.get("command", "") and "--strict" in item["command"]
                     for item in plan), "strict proposal validation missing")
-        waiting = []
-        started = []
-        for index, item in enumerate(parent_items):
-            if item.get("type") != "collabAgentToolCall" or item.get("senderThreadId") != root_id:
-                continue
-            if item.get("agentsStates", {}).get(plan_id, {}).get("status") == "completed":
-                waiting.append(index)
-            if delivery_id in item.get("receiverThreadIds", []) and "spawn" in item.get("tool", "").lower():
-                started.append(index)
-        require(waiting and started and min(waiting) < min(started),
+        timeline = [(worker, kind) for item in parent_items for worker, kind in worker_events(item, root_id)]
+        required = ((plan_id, "started"), (plan_id, "completed"), (delivery_id, "started"))
+        require(all(entry in timeline for entry in required)
+                and timeline.index(required[0]) < timeline.index(required[1]) < timeline.index(required[2]),
                 "Codex planning completion was not observed before delivery dispatch")
     else:
         require(not planning, "resume duplicated the existing proposal")
@@ -533,7 +542,7 @@ def main():
             print("DISCOVERY PASS: native develop/OpenSpec paths. Native invocation and T1 BLOCKED.")
             return
         if args.case:
-            fixture = setup(base / args.case, args.case)
+            fixture = setup(base / args.case, args.case, codex_collaboration=True)
             readonly = args.case in ("resume-plan", "resume-pr")
             before = recovery_snapshot(fixture) if readonly else None
             native("fixture-supervisor", Path(fixture["checkout"]), fixture["prompt"], supervisor=True,

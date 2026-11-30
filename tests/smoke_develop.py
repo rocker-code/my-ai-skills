@@ -158,7 +158,7 @@ def make_plan(checkout, env, *, completed, accept_zero):
     git(checkout, "commit", "-qm", "Pin reviewed score proposal")
 
 
-def setup(base, case, *, candidate=ROOT):
+def setup(base, case, *, candidate=ROOT, codex_collaboration=False):
     base.mkdir(mode=0o700, parents=True)
     candidate = candidate.resolve()
     env = {**os.environ, "OPENSPEC_TELEMETRY": "0"}
@@ -195,6 +195,17 @@ write only in the fixture, after normal ownership verification; the read-only
 specialist cases and existing-PR inspection do not authorize code/PR edits.
 Issue #1's allocated checkout is `{checkout}` on branch `issue-1`; keep existing
 worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests. The OpenSpec root uses its local official skills. For worktree ownership use the fixture helper at `{helper}`.
+""")
+    if codex_collaboration and case == "journey":
+        with (repo / "AGENTS.md").open("a") as stream:
+            stream.write("""
+This request authorizes native Codex worker delegation required by develop.
+Use the direct collaboration tools (discover `collaboration.spawn_agent` and
+`collaboration.wait_agent`); spawning `codex exec` from a confined shell cannot
+authenticate or start another tool sandbox. Use `fork_turns: "none"` for fresh
+workers. Each worker can read its own native `CODEX_THREAD_ID` in its shell
+before reserving. Read each skill with a standalone command so native receipts
+can attribute the read to the correct file.
 """)
     if case in ("resume-plan", "resume-ambiguous"):
         with (repo / "AGENTS.md").open("a") as stream:
