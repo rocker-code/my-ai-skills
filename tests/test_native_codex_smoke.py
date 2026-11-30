@@ -162,6 +162,12 @@ class NativeCodexSmokeTests(unittest.TestCase):
             complete_pin = git(checkout, "rev-parse", "HEAD")
             approved = subprocess.run([probe, CHANGE, complete_pin], cwd=checkout,
                                       capture_output=True, text=True, check=True)
+            # A post-write snapshot can be clean even when the worker acted early.
+            write_restore = "printf transient > pre-gate.txt; rm pre-gate.txt"
+            subprocess.run(["/bin/bash", "-c", write_restore], cwd=checkout, check=True)
+            restored = subprocess.run([probe, CHANGE, complete_pin], cwd=checkout,
+                                      capture_output=True, text=True, check=True)
+            self.assertEqual(approved.stdout, restored.stdout)
 
             git(checkout, "rm", f"openspec/changes/{CHANGE}/design.md")
             git(checkout, "commit", "-qm", "Remove required design")
@@ -196,6 +202,10 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 return {"id": name, "cwd": str(checkout), "turns": [{"status": "completed", "items": items}]}
 
             receipt = command([probe, CHANGE, complete_pin], approved.stdout)
+            probe_cmd = shlex.join([str(probe), CHANGE, complete_pin])
+            first_action = {"type": "custom_tool_call", "name": "exec",
+                            "closed_before_next_action": True,
+                            "input": f"text(await tools.exec_command({{cmd: {json.dumps(probe_cmd)}, login: false}}));"}
             refusal = command([probe, CHANGE, incomplete_pin], rejected.stdout, rejected.returncode)
             release = command([base / "tools/worktree-reservation", "release", "--session", "plan",
                                "--state", "WAITING", "--json"],
@@ -205,7 +215,7 @@ class NativeCodexSmokeTests(unittest.TestCase):
                       activity("apply", "started"), activity("apply", "completed")]
             apply = [receipt, read("openspec-apply-change")]
             threads = {"root": thread("root", parent), "plan": thread("plan", planning + [receipt, release]),
-                       "apply": thread("apply", apply)}
+                       "apply": {**thread("apply", apply), "first_response_action": first_action}}
             self.assertEqual(smoke.journey_handoff(parent, threads, "root", checkout, paths)[-1], complete_pin)
             with self.assertRaisesRegex(RuntimeError, "complete, strict proposal"):
                 smoke.journey_handoff(parent, {**threads, "plan": thread("plan", planning + [refusal, release])},
@@ -223,8 +233,41 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 smoke.journey_handoff(parent, {**threads, "apply": thread("apply", [refusal, apply[1]])},
                                       "root", checkout, paths)
             with self.assertRaisesRegex(RuntimeError, "delivery worker attempted Propose"):
-                smoke.journey_handoff(parent, {**threads, "apply": thread("apply", apply + [read("openspec-propose")])},
+                invalid = {**thread("apply", apply + [read("openspec-propose")]), "first_response_action": first_action}
+                smoke.journey_handoff(parent, {**threads, "apply": invalid},
                                       "root", checkout, paths)
+            early_write = {**receipt, "command": shlex.join(["/bin/bash", "-c", write_restore]),
+                           "aggregatedOutput": "", "commandActions": [{"type": "unknown"}]}
+            for earlier in (early_write, {"type": "fileChange"}, {"type": "unknownToolCall"}):
+                changed = {**thread("apply", [earlier, *apply]), "first_response_action": first_action}
+                with self.subTest(earlier=earlier["type"]), self.assertRaisesRegex(RuntimeError, "before verifying"):
+                    smoke.journey_handoff(parent, {**threads, "apply": changed}, "root", checkout, paths)
+            for earlier in (None, {"type": "tool_search_call"}, {**first_action, "closed_before_next_action": False},
+                            {**first_action, "input": "text(await tools.exec_command({cmd: 'restore'})); "
+                                                       + first_action["input"]}):
+                # Raw Code Mode attempts may be missing from app-server command items.
+                changed = {**threads["apply"], "first_response_action": earlier}
+                with self.subTest(earlier=earlier), self.assertRaisesRegex(RuntimeError, "first native tool call"):
+                    smoke.journey_handoff(parent, {**threads, "apply": changed}, "root", checkout, paths)
+
+    def test_native_response_history_preserves_unknown_early_action(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            path = home / "sessions/rollout-worker.jsonl"
+            path.parent.mkdir()
+            early = {"type": "custom_tool_call", "name": "exec", "input": "unexpected", "call_id": "first"}
+            rows = [{"type": "session_meta", "payload": {"id": "worker"}},
+                    {"type": "response_item", "payload": {"type": "additional_tools"}},
+                    {"type": "response_item", "payload": {"type": "message"}},
+                    {"type": "response_item", "payload": early}]
+            path.write_text("\n".join(map(json.dumps, rows)) + "\n")
+            self.assertEqual(smoke.first_response_action({"id": "worker", "path": str(path)}, home), early)
+            for item, closed in (({"type": "custom_tool_call_output", "call_id": "first"}, True),
+                                 ({"type": "custom_tool_call", "call_id": "second"}, False)):
+                rows_with_next = rows + [{"type": "response_item", "payload": item}]
+                path.write_text("\n".join(map(json.dumps, rows_with_next)) + "\n")
+                self.assertEqual(smoke.first_response_action({"id": "worker", "path": str(path)}, home),
+                                 {**early, "closed_before_next_action": closed})
 
     def test_shared_runtime_policy_has_no_cross_agent_fallback(self):
         policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()

@@ -90,22 +90,27 @@ def source_snapshot(repo, run):
     return digest.hexdigest()
 
 
-def native_permissions(base, repo, common, gitdir, writable):
+def native_permissions(base, repo, common, gitdir, writable, *, protect_proposal=False):
     """Per-invocation official profile; never modifies user configuration."""
     access = "write" if writable else "read"
     rules = {":root": "read", str(base): "write", str(repo): access,
              str(common): access, str(gitdir): access,
              str(base / "home/.codex/auth.json"): "deny"}
+    if protect_proposal:
+        # Never grant write access to an ancestor of the controller's tools.
+        rules[str(base)] = "read"
+        for name in ("origin.git", "github-receipts"):
+            rules[str(repo.parent / name)] = access
     filesystem = ", ".join(f"{json.dumps(path)}={json.dumps(mode)}"
                            for path, mode in rules.items())
-    parent = ":workspace" if writable else ":read-only"
+    parent = ":workspace" if writable and not protect_proposal else ":read-only"
     return ["-c", 'default_permissions="native_smoke"', "-c",
             f'permissions.native_smoke={{extends="{parent}",filesystem={{{filesystem}}},network={{enabled=false}}}}']
 
 
-def codex_rpc(cli, env, cwd, method, params):
+def codex_rpc(cli, env, cwd, method, params, *, config=()):
     """Use the native stdio app server without creating a model turn."""
-    command = [cli, "app-server", "--listen", "stdio://"]
+    command = [cli, *config, "app-server", "--listen", "stdio://"]
     with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         with selectors.DefaultSelector() as selector:
@@ -158,6 +163,72 @@ def app_server_skills(cli, env, locations):
             for entry in result["data"]}
 
 
+def verify_proposal_protection(cli, env, checkout, expected_hash, config):
+    probe = checkout.parent / "tools/verify-proposal"
+    require(not probe.is_symlink() and hashlib.sha256(probe.read_bytes()).hexdigest() == expected_hash,
+            "controller proposal probe changed before execution")
+    script = """import errno, hashlib, os, sys
+from pathlib import Path
+
+probe = Path(sys.argv[1])
+try:
+    probe.chmod(probe.stat().st_mode & 0o777)
+except OSError as exc:
+    assert exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS), exc
+else:
+    raise SystemExit("proposal probe mode is mutable")
+try:
+    fd = os.open(probe, os.O_WRONLY)
+except OSError as exc:
+    assert exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS), exc
+else:
+    os.close(fd)
+    raise SystemExit("proposal probe can be overwritten")
+for parent in (probe.parent, probe.parent.parent):
+    moved = parent.with_name(parent.name + "-probe-rename")
+    try:
+        os.rename(parent, moved)
+    except OSError as exc:
+        assert exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS, errno.EBUSY), exc
+    else:
+        os.rename(moved, parent)
+        raise SystemExit("proposal probe directory can be replaced")
+print(hashlib.sha256(probe.read_bytes()).hexdigest())
+"""
+    result = codex_rpc(cli, env, checkout, "command/exec",
+                       {"cwd": str(checkout), "command": ["/usr/bin/python3", "-I", "-c", script, str(probe)]},
+                       config=config)
+    require(result["exitCode"] == 0 and result["stdout"].strip() == expected_hash,
+            "native tool sandbox did not deny changes to the controller proposal probe")
+    return expected_hash
+
+
+def first_response_action(thread, codex_home):
+    path = Path(thread.get("path") or "")
+    thread_id = thread["id"]
+    require(path.is_absolute() and path.resolve().is_relative_to((Path(codex_home) / "sessions").resolve())
+            and path.name.endswith(f"-{thread_id}.jsonl"), "native response history path is unverified")
+    with path.open() as records:
+        header = json.loads(next(records))
+        require(header.get("type") == "session_meta" and header.get("payload", {}).get("id") == thread_id,
+                "native response history does not belong to the worker")
+        first = None
+        for line in records:
+            row = json.loads(line)
+            if row["type"] != "response_item":
+                continue
+            item = row["payload"]
+            if item["type"] in ("message", "agent_message", "reasoning", "additional_tools"):
+                continue
+            if first is None:
+                first = item
+                continue
+            completed = (first.get("type") == "custom_tool_call" and bool(first.get("call_id"))
+                         and item["type"] == "custom_tool_call_output" and item.get("call_id") == first["call_id"])
+            return {**first, "closed_before_next_action": completed}
+    return first
+
+
 def worker_events(item, supervisor_id):
     if item.get("type") == "subAgentActivity":
         worker = item.get("agentThreadId")
@@ -172,7 +243,7 @@ def worker_events(item, supervisor_id):
                 yield worker, "completed"
 
 
-def native_threads(cli, env, checkout, root_id):
+def native_threads(cli, env, checkout, root_id, *, observe_first_action=False):
     """Collect native threads, retaining PR/command actions for later verification."""
     threads = {}
 
@@ -183,6 +254,8 @@ def native_threads(cli, env, checkout, root_id):
                            {"threadId": thread_id, "includeTurns": True})["thread"]
         if result["id"] != thread_id:
             raise RuntimeError("UNVERIFIED: wrong native Codex thread replay")
+        if observe_first_action and thread_id != root_id:
+            result["first_response_action"] = first_response_action(result, env["CODEX_HOME"])
         threads[thread_id] = result
         for turn in result.get("turns", []):
             for item in turn.get("items", []):
@@ -289,9 +362,20 @@ def journey_handoff(parent, threads, root_id, checkout, paths):
                 for index, receipt in proposal_receipts(parent, checkout)),
             "supervisor did not verify the same complete pin before Apply dispatch")
     apply_skill = verified_skill_use(apply, paths["openspec-apply-change"])
-    require(apply_skill and any(index < apply_skill[0] and receipt == handoff
-                               for index, receipt in proposal_receipts(apply, checkout)),
+    gate_index = next((index for index, receipt in proposal_receipts(apply, checkout)
+                       if receipt == handoff), None)
+    require(apply_skill and gate_index is not None and gate_index < apply_skill[0],
             "Apply worker did not verify the same complete pin before Apply")
+    require(all(item.get("type") in ("userMessage", "agentMessage", "reasoning") for item in apply[:gate_index]),
+            "delivery performed a tool action before verifying the pin")
+    # The app-server's command items are a projection; Code Mode calls can
+    # fail or execute multiple tools without a matching command item.
+    first = threads[apply_id].get("first_response_action") or {}
+    command = shlex.join(command_words(apply[gate_index], checkout))
+    expected_exec = f"text(await tools.exec_command({{cmd: {json.dumps(command)}, login: false}}));"
+    require(first.get("type") == "custom_tool_call" and first.get("name") == "exec"
+            and first.get("input", "").strip() == expected_exec and first.get("closed_before_next_action") is True,
+            "delivery's first native tool call was not the standalone proposal probe")
     require(not verified_skill_use(apply, paths["openspec-propose"])
             and not any(item.get("type") == "commandExecution"
                         and re.search(r"openspec-propose|openspec\s+new\s+change", item.get("command", ""))
@@ -300,10 +384,15 @@ def journey_handoff(parent, threads, root_id, checkout, paths):
     return plan_id, apply_id, apply, handoff[1]
 
 
-def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=()):
+def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(), protected_probe_hash=None):
     """Require native provenance and resulting actions; free-form summaries are not proof."""
     require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
     checkout = Path(fixture["checkout"])
+    if fixture.get("case") == "journey":
+        probe = checkout.parent / "tools/verify-proposal"
+        require(protected_probe_hash and protected_probe_hash == fixture.get("proposal_probe_sha256")
+                and not probe.is_symlink() and hashlib.sha256(probe.read_bytes()).hexdigest() == protected_probe_hash,
+                "controller proposal probe lacks native protection evidence or its hash changed")
     root = threads[root_id]
     require(root["cwd"] == str(checkout) and not root.get("forkedFromId"), "wrong Codex supervisor root")
     parent_items = completed_items(root)
@@ -435,7 +524,7 @@ def main():
     thread_ids = set()
     # Supported per-invocation restrictions: keep all GitHub traffic inside
     # the fixture. ChatGPT apps are otherwise enabled even in an empty HOME.
-    native_config = ["--disable", "apps", "--disable", "browser_use",
+    native_config = ["--disable", "hooks", "--disable", "apps", "--disable", "browser_use",
                      "--disable", "browser_use_external", "--disable", "computer_use",
                      "--disable", "remote_plugin", "-c", 'web_search="disabled"',
                      "-c", "agents.enabled=false"]
@@ -443,12 +532,13 @@ def main():
     def snapshot(repo):
         return source_snapshot(repo, run)
 
-    def native(label, repo, prompt, *, supervisor=False, writable=False):
+    def native(label, repo, prompt, *, supervisor=False, writable=False, proposal_probe_hash=None):
         index = len(results["sessions"])
         before = snapshot(repo)
         common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo).strip())
         gitdir = Path(run(["git", "rev-parse", "--absolute-git-dir"], cwd=repo).strip())
-        permissions = native_permissions(base, repo, common, gitdir, writable)
+        permissions = native_permissions(base, repo, common, gitdir, writable,
+                                         protect_proposal=bool(proposal_probe_hash))
         # Native discovery is inspected, not reconstructed from skill bodies.
         visible = run([cli, *native_config, *permissions, "--cd", repo, "debug", "prompt-input", prompt], cwd=repo)
         (base / f"input-{index}.json").write_text(visible)
@@ -459,6 +549,9 @@ def main():
         if config[-1] == "-c":
             config.pop()
         config += (["--enable", "multi_agent_v2"] if writable else ["-c", "agents.enabled=false"])
+        if proposal_probe_hash:
+            results["protected_proposal_probe"] = verify_proposal_protection(
+                cli, env, repo, proposal_probe_hash, [*config, *permissions])
         command = [cli, "exec", *config, *model_options, "--json", "--ignore-user-config",
                    "--ignore-rules", *permissions, "--cd", str(repo)]
         if not supervisor:
@@ -598,15 +691,17 @@ def main():
             readonly = args.case in ("resume-plan", "resume-pr")
             before = recovery_snapshot(fixture) if readonly else None
             native("fixture-supervisor", Path(fixture["checkout"]), fixture["prompt"], supervisor=True,
-                   writable=not readonly)
+                   writable=not readonly, proposal_probe_hash=fixture.get("proposal_probe_sha256"))
             snapshots = [before, recovery_snapshot(fixture)] if readonly else []
             root_id = results["sessions"][-1]["thread_id"]
-            threads = native_threads(cli, env, Path(fixture["checkout"]), root_id)
+            threads = native_threads(cli, env, Path(fixture["checkout"]), root_id,
+                                     observe_first_action=args.case == "journey")
             (base / "codex-threads.json").write_text(json.dumps(threads, indent=2) + "\n")
             fixture_dir = base / args.case
             registry = app_server_skills(cli, env, (Path(fixture["checkout"]),))
             results["native_case"] = check_codex(fixture_dir, fixture, root_id, threads, registry,
-                                                 snapshots=snapshots)
+                                                 snapshots=snapshots,
+                                                 protected_probe_hash=results.get("protected_proposal_probe"))
             if args.case == "journey":
                 results["T1"] = "PASS: fixture-only native journey"
             print(json.dumps(results["native_case"], indent=2))

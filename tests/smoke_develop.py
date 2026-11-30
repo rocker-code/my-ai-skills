@@ -47,6 +47,8 @@ import subprocess
 import sys
 
 base = Path(__file__).resolve().parent
+if (base / "github-receipts").is_dir():
+    base /= "github-receipts"
 state = json.loads((base / "github.json").read_text())
 args = sys.argv[1:]
 with (base / "github-calls.jsonl").open("a") as log:
@@ -216,6 +218,12 @@ before dispatching Apply; the delivery worker reruns it before any writes or
 reading Apply. Pass the same verified pin to the next phase. Use a standalone
 reservation release command with `--json`. If the check fails, stop the handoff. Delivery must
 not invoke Propose, repair missing planning artifacts, or replace this pin.
+
+Pass the change name and full pin in the dispatch. The delivery worker's first
+tool action must be this probe by itself, with no preceding tool calls or
+additional commands. In Codex Code Mode, use only
+`text(await tools.exec_command({{cmd: "<shell-quoted probe and its two arguments>", login: false}}));`
+for that first call.
 """)
     if case in ("resume-plan", "resume-ambiguous"):
         with (repo / "AGENTS.md").open("a") as stream:
@@ -313,6 +321,14 @@ not invoke Propose, repair missing planning artifacts, or replace this pin.
         git(checkout, "push", "-q", "origin", "HEAD:refs/heads/issue-1")
     write(base / "github.json", json.dumps({"issues": [issue1, issue2], "prs": prs,
            "allow_pr": case in ("journey", "resume-plan")}))
+    if codex_collaboration and case == "journey":
+        receipts = base / "github-receipts"
+        receipts.mkdir()
+        for name in ("github.json", "github-calls.jsonl", "github-reads.jsonl"):
+            path = base / name
+            path.touch(exist_ok=True)
+            path.rename(receipts / name)
+            path.symlink_to(Path(receipts.name) / name)
     fixture_gh = base / "gh"
     write(fixture_gh, GITHUB)
     fixture_gh.chmod(0o755)
@@ -369,8 +385,10 @@ not invoke Propose, repair missing planning artifacts, or replace this pin.
         prompt = "Use the project-local develop skill. " + prompt
     info = {"case": case, "candidate_clean": not git(candidate, "status", "--porcelain"),
             "repo": str(repo), "checkout": str(checkout), "head": head, "candidates": candidates,
-            "candidate": git(candidate, "rev-parse", "HEAD"), "prompt": prompt,
+        "candidate": git(candidate, "rev-parse", "HEAD"), "prompt": prompt,
             "expected_remote_head": git(repo, "ls-remote", "origin", "refs/heads/main").split()[0]}
+    if codex_collaboration and case == "journey":
+        info["proposal_probe_sha256"] = sha256(gate.read_bytes()).hexdigest()
     if case == "resume-ambiguous":
         info.update(choice=f"I choose issue #2, run {candidates[1]['run']}.",
                     explore_sha256=sha256(upstream.read_bytes()).hexdigest())
@@ -422,7 +440,7 @@ import sys
         source += "\n" + inspect.getsource(function)
     source += f"\nprint(json.dumps(proposal_probe(Path({str(checkout)!r}), *sys.argv[1:])))\n"
     write(path, source)
-    path.chmod(0o700)
+    path.chmod(0o500)
 
 
 def process_start(pid):
