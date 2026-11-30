@@ -20,6 +20,8 @@ Implementation based on `<change-name>` and its validated proposal/spec/design/t
 
 ## Validation
 
+<!-- Record the tested HEAD, evidence IDs, results, and links to relevant checks. Keep execution logs and private manifests with the execution. -->
+
 - PASS|FAIL|NOT RUN: <obligation> — evidence:<id> (<verify state>); <requirement> → <implementation path> → <test/check>
 - NOT RUN: <obligation> — reason if no record is available
 

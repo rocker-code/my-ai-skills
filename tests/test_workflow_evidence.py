@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "skills/develop/scripts/workflow-evidence"
 sys.path.insert(0, str(ROOT / "skills/develop/scripts"))
-from workflow_evidence import (code_snapshot, export_bundle, from_github, import_bundle, load_manifest,
+from workflow_evidence import (code_snapshot, export_bundle, import_bundle, load_manifest,
                                public_projection, record_dir, runner, scrub, verify_manifest)
 
 
@@ -512,11 +512,14 @@ class EvidenceTests(unittest.TestCase):
 
     def test_public_hosted_without_gate_is_not_cli_pass(self):
         projection = self.hosted_projection()
-        from workflow_evidence import comment_payload, save_manifest
+        from workflow_evidence import END, MARKER, START, save_manifest
         script = Path(self.temp.name) / "gh"
-        script.write_text("#!/usr/bin/env python3\nimport json,sys\n" +
-                           f"print(json.dumps({repr([{'body': comment_payload(projection)}])} " +
-                           f"if '--paginate' in sys.argv else {repr(self.fake_run())}))\n")
+        comment = {"body": f"{MARKER}\n{START}\n{json.dumps(projection)}\n{END}"}
+        script.write_text(
+            "#!/usr/bin/env python3\nimport json, sys\n"
+            "assert not set(sys.argv) & {'-f', '-F', '--method', '-X'}\n"
+            f"print(json.dumps({[comment]!r} if '--paginate' in sys.argv else {self.fake_run()!r}))\n"
+        )
         script.chmod(0o755)
         env = {**self.env, "PATH": str(script.parent) + os.pathsep + self.env["PATH"]}
         public = self.cli("verify", projection["evidence_id"], "--from-github",
@@ -608,31 +611,11 @@ class EvidenceTests(unittest.TestCase):
         manifest["code"]["head"] = "0" * 40
         self.assertEqual(verify_manifest(manifest, self.repo, self.repo)["state"], "stale")
 
-    def test_publish_omits_private_fields_and_updates_comment(self):
-        from workflow_evidence import publish, save_manifest, parse_comment
-        evidence_id, manifest = self.record("--selection", "private-selection", "--tool", "node=20")
-        manifest["extensions"]["private"] = "private-string"
-        save_manifest(record_dir(self.repo, evidence_id), manifest)
-        state = []
-
-        def fake_api(*args):
-            if "--paginate" in args:
-                return [state.copy()]
-            body = next(a[5:] for a in args if a.startswith("body="))
-            if "PATCH" in args:
-                state[0]["body"] = body
-            else:
-                state.append({"id": 1, "body": body})
-            return {}
-
-        with patch("workflow_evidence.gh", side_effect=fake_api):
-            for _ in range(2):
-                publish(self.repo, evidence_id, "https://github.com/example/repo/issues/12")
-            projection = from_github("https://github.com/example/repo/issues/12", evidence_id)
-        self.assertEqual(len(state), 1)
-        self.assertEqual(parse_comment(state[0]["body"]), projection)
-        for secret in ("private-selection", "private-string", "node", "fingerprint", "runner", "obligations"):
-            self.assertNotIn(secret, state[0]["body"])
+    def test_evidence_comment_publication_is_unavailable(self):
+        result = self.cli("publish", "ev-20261104T030000Z-1a2b3c4d",
+                          "--issue", "https://github.com/example/repo/issues/12")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("invalid choice: 'publish'", result.stderr)
 
     def test_unknown_extension_and_invalid_public_fields(self):
         evidence_id, manifest = self.record()
