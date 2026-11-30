@@ -53,6 +53,8 @@ Config/auth/hooks permanecem intocados. CODEX_HOME/XDG alterados, symlinks ances
 
 Use os scripts descartáveis OpenCode e Codex em `tests/smoke_global_*.py` para diagnosticar o bootstrap nativo. Descoberta e invocação sozinhas não comprovam a jornada de `develop`. A prova completa exige perfil efetivo e orçamento autorizados, um supervisor atendendo um pedido natural e evidência nativa dos dois workers. O GitHub de fixture não comprova checks, revisão ou merge hospedados.
 
+Para uma jornada nativa autorizada, execute o script correspondente com `--case journey --authorized-model --provider-url <endpoint> --model <id>`; `--case resume-plan` exercita a retomada. O provedor do fixture é explícito (compatível com OpenAI no OpenCode, Responses API no Codex); use um endpoint isolado aprovado e, se necessário, uma chave dedicada `MY_AI_SKILLS_SMOKE_API_KEY`. Não há reaproveitamento de login pessoal. O supervisor precisa da capacidade de iniciar workers nativos; recibo nativo falho ou incompleto segue sem verificação.
+
 Caches Python (`__pycache__`, `.pyc`, `.pyo`) não bloqueiam a atualização. Arquivos e diretórios extras comuns são preservados na versão anterior, com aviso, ao trocar de revisão; não são migrados. Arquivos oficiais alterados ou ausentes e links simbólicos inesperados continuam bloqueando. A versão de destino mantém a validação estrita de entradas extras desconhecidas.
 
 ### Entrada verificada

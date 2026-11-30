@@ -4,6 +4,7 @@
 Run: python3 tests/smoke_global_opencode.py
 Prints the retained disposable evidence directory. Never writes to the real HOME.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,9 @@ import shutil
 import subprocess
 import tempfile
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
+
+from smoke_develop import CASES, capture_opencode, check_opencode, setup
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -22,6 +25,22 @@ ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=CASES, help="Run one real native fixture via an authorized provider")
+    parser.add_argument("--provider-url", help="Explicit OpenAI-compatible model endpoint for fixture calls")
+    parser.add_argument("--model", help="Model ID on the explicit fixture endpoint")
+    parser.add_argument("--agent", help="Effective OpenCode profile with authorized fixture worker capability")
+    parser.add_argument("--authorized-model", action="store_true", help="Allow calls to the explicit model endpoint")
+    args = parser.parse_args()
+    if args.case and not (args.authorized_model and args.provider_url and args.model):
+        parser.error("fixture case requires --authorized-model, --provider-url and --model")
+    if args.case:
+        endpoint = urlsplit(args.provider_url)
+        if (endpoint.scheme not in ("http", "https") or not endpoint.hostname
+                or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment):
+            parser.error("use an HTTP(S) endpoint without embedded credentials")
+        if endpoint.scheme != "https" and endpoint.hostname not in ("localhost", "127.0.0.1", "::1"):
+            parser.error("use HTTPS for non-loopback provider endpoints")
     cli = shutil.which("opencode")
     openspec = shutil.which("openspec")
     if not cli or not openspec:
@@ -43,6 +62,19 @@ def main():
                XDG_STATE_HOME=str(home / ".local/state"), OPENSPEC_TELEMETRY="0",
                 PYTHONDONTWRITEBYTECODE="1",
                OPENCODE_PASSWORD=secrets.token_hex(24))
+    if args.case:
+        token = os.environ.get("MY_AI_SKILLS_SMOKE_API_KEY")
+        if token:
+            env["MY_AI_SKILLS_SMOKE_API_KEY"] = token
+        provider = {"name": "Authorized fixture provider",
+                    "package": "@opencode/ai/providers/openai-compatible",
+                    "settings": {"baseURL": args.provider_url},
+                    "models": {args.model: {"name": args.model}}}
+        if token:
+            provider["env"] = ["MY_AI_SKILLS_SMOKE_API_KEY"]
+        config = home / ".config/opencode/opencode.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"providers": {"fixture": provider}}))
     results = {"base": str(base), "installer_revision": revision, "locations": {}, "bootstrap": "FAIL",
                "T1": "BLOCKED: no authorized isolated model execution/effective profile"}
     server = None
@@ -124,12 +156,11 @@ def main():
         url = match.group()
 
         def api(method, endpoint, cwd, body=None):
-            if endpoint == "/api/skill":
-                endpoint += "?" + urlencode({"location[directory]": str(cwd)})
+            endpoint += ("&" if "?" in endpoint else "?") + urlencode({"location[directory]": str(cwd)})
             args = [cli, "--server", url, "api", method, endpoint]
             if body is not None:
                 args += ["--data", json.dumps(body)]
-            output = run(args, cwd=cwd)
+            output = run(args, cwd=cwd, timeout=600 if endpoint.startswith("/api/experimental/session/") else 90)
             return json.loads(output) if output.strip() else None
 
         for location in locations:
@@ -167,7 +198,16 @@ def main():
                                               "skill_message": True}
             results["locations"][location.name] = record
         results["bootstrap"] = "PASS"
-        print("BOOTSTRAP PASS: native develop/OpenSpec discovery and invocation. T1 BLOCKED.")
+        if args.case:
+            fixture_dir = base / args.case
+            fixture = setup(fixture_dir, args.case)
+            trace = capture_opencode(api, fixture, {"providerID": "fixture", "id": args.model},
+                                     agent=args.agent)
+            (fixture_dir / "opencode-trace.json").write_text(json.dumps(trace, indent=2) + "\n")
+            results["native_case"] = check_opencode(fixture_dir, trace)
+            if args.case == "journey":
+                results["T1"] = "PASS: fixture-only native journey"
+        print(f"BOOTSTRAP PASS; T1: {results['T1']}")
     except Exception as exc:
         results["error"] = repr(exc)
         raise

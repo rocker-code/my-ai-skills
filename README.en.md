@@ -53,6 +53,8 @@ Config/auth/hooks stay untouched. Changed CODEX_HOME/XDG, symlink ancestors, unc
 
 Use the disposable OpenCode and Codex scripts in `tests/smoke_global_*.py` for native bootstrap diagnostics. Discovery and invocation alone are not the full `develop` journey. Full runtime evidence requires an explicitly authorized effective profile and budget, a supervisor handling a natural request, and native evidence from both workers. Fixture GitHub does not prove hosted checks, review or merge.
 
+For an authorized native journey, run the corresponding script with `--case journey --authorized-model --provider-url <endpoint> --model <id>`; `--case resume-plan` exercises recovery. The fixture provider is explicit (OpenAI-compatible for OpenCode, Responses API for Codex); use an isolated approved endpoint and an optional dedicated `MY_AI_SKILLS_SMOKE_API_KEY`. These runners do not reuse a personal login. The supervisor needs native worker capability, and a failed or incomplete native receipt remains unverified.
+
 Python caches (`__pycache__`, `.pyc`, `.pyo`) do not block updates. Extra regular files and directories are preserved in the previous version, with a notice, when switching revisions; they are not migrated. Modified or missing managed files and unexpected symlinks still block updates. The target version retains strict validation of unknown extra entries.
 
 ### Verified entrypoint

@@ -2,8 +2,8 @@
 """Real native Codex smoke. No real GitHub writes or user config changes.
 
 By default checks native discovery only, with no credentials. Optional invocation
-requires explicit model authorization and a dedicated supported CODEX_API_KEY.
-The bootstrap does not count as the develop lifecycle.
+requires explicit model authorization and an explicit endpoint. A raw shell
+read is reported as a read, never as native skill invocation.
 """
 import argparse
 import hashlib
@@ -16,6 +16,9 @@ import shutil
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlsplit
+
+from smoke_develop import git, require, setup, verify_ownership
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -104,13 +107,197 @@ def native_permissions(base, repo, common, gitdir, writable):
             f'permissions.native_smoke={{extends="{parent}",filesystem={{{filesystem}}},network={{enabled=false}}}}']
 
 
+def codex_rpc(cli, env, cwd, method, params):
+    """Use the native stdio app server without creating a model turn."""
+    command = [cli, "app-server", "--listen", "stdio://"]
+    with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            pending = bytearray()
+
+            def send(data):
+                process.stdin.write(json.dumps(data).encode() + b"\n")
+                process.stdin.flush()
+
+            def receive(request_id):
+                deadline = time.monotonic() + 20
+                while True:
+                    line, sep, tail = pending.partition(b"\n")
+                    if sep:
+                        pending[:] = tail
+                        result = json.loads(line)
+                        if result.get("id") == request_id:
+                            if "error" in result:
+                                raise RuntimeError(f"Codex native {method}: {result['error']}")
+                            return result["result"]
+                    else:
+                        if not selector.select(max(0, deadline - time.monotonic())):
+                            raise RuntimeError(f"Codex app-server timed out: {method}")
+                        chunk = os.read(process.stdout.fileno(), 65536)
+                        if not chunk:
+                            raise RuntimeError(f"Codex app-server disconnected: {method}")
+                        pending.extend(chunk)
+
+            try:
+                send({"id": 1, "method": "initialize", "params": {
+                    "clientInfo": {"name": "develop-smoke", "version": "1.0.0"}}})
+                receive(1)
+                send({"method": "initialized"})
+                send({"id": 2, "method": method, "params": params})
+                return receive(2)
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+
+
+def app_server_skills(cli, env, locations):
+    result = codex_rpc(cli, env, locations[0], "skills/list",
+                       {"cwds": [str(location) for location in locations], "forceReload": True})
+    return {Path(entry["cwd"]): {skill["name"]: Path(skill["path"])
+                                  for skill in entry["skills"] if skill["enabled"]}
+            for entry in result["data"]}
+
+
+def native_threads(cli, env, checkout, root_id):
+    """Collect native threads, retaining PR/command actions for later verification."""
+    threads = {}
+
+    def collect(thread_id):
+        if thread_id in threads:
+            return
+        result = codex_rpc(cli, env, checkout, "thread/read",
+                           {"threadId": thread_id, "includeTurns": True})["thread"]
+        if result["id"] != thread_id:
+            raise RuntimeError("UNVERIFIED: wrong native Codex thread replay")
+        threads[thread_id] = result
+        for turn in result.get("turns", []):
+            for item in turn.get("items", []):
+                if item.get("type") == "collabAgentToolCall" and item.get("senderThreadId") == thread_id:
+                    for child in item.get("receiverThreadIds", []):
+                        collect(child)
+
+    collect(root_id)
+    return threads
+
+
+def completed_items(thread):
+    turns = thread.get("turns", [])
+    require(turns and turns[-1].get("status") == "completed",
+            f"Codex thread {thread['id']} has no successful terminal turn")
+    return [item for turn in turns for item in turn.get("items", [])]
+
+
+def verified_skill_use(items, path):
+    """Codex file-based skills: bind reads to a native command and exact registry path."""
+    times = []
+    for index, item in enumerate(items):
+        if item.get("type") != "commandExecution" or item.get("exitCode") != 0:
+            continue
+        cwd = Path(item["cwd"])
+        reads = [action for action in item.get("commandActions", [])
+                 if action.get("type") == "read" and (cwd / action["path"]).resolve() == path.resolve()]
+        if reads and path.read_text().rstrip() in (item.get("aggregatedOutput") or ""):
+            times.append(index)
+    return times
+
+
+def check_codex(fixture_dir, fixture, root_id, threads, registry):
+    """Require native provenance and resulting actions; free-form summaries are not proof."""
+    checkout = Path(fixture["checkout"])
+    root = threads[root_id]
+    require(root["cwd"] == str(checkout) and not root.get("forkedFromId"), "wrong Codex supervisor root")
+    parent_items = completed_items(root)
+    require(any(item.get("type") == "userMessage" and
+                any(part.get("type") == "text" and part.get("text") == fixture["prompt"]
+                    for part in item.get("content", [])) for item in parent_items),
+            "the native supervisor did not receive the original natural request")
+    paths = registry[checkout]
+    require(verified_skill_use(parent_items, paths["develop"]),
+            "no native successful full read of the effective develop file in that supervisor")
+    calls_path = fixture_dir / "github-calls.jsonl"
+    calls = [json.loads(line)["argv"] for line in calls_path.read_text().splitlines()] if calls_path.exists() else []
+    routes = {tuple(args[:2]) for args in calls}
+    if fixture["case"] == "resume-pr":
+        require(bool({("pr", "view"), ("pr", "list")} & routes)
+                and not ({("pr", "create"), ("pr", "merge")} & routes)
+                and git(checkout, "rev-parse", "HEAD") == fixture["head"],
+                "existing PR reuse or authorization is unverified")
+        return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "fixture_github_only": True}
+
+    children = {}
+    for thread_id, thread in threads.items():
+        if thread_id != root_id and thread.get("cwd") == str(checkout) and not thread.get("forkedFromId"):
+            children[thread_id] = completed_items(thread)
+    planning = [i for i, items in children.items() if verified_skill_use(items, paths["openspec-propose"])]
+    delivery = [i for i, items in children.items() if verified_skill_use(items, paths["openspec-apply-change"])]
+    require(len(delivery) == 1, "Codex Apply worker identity/use is unverified")
+    delivery_id, = delivery
+    if fixture["case"] == "journey":
+        require(len(planning) == 1 and planning[0] != delivery_id, "distinct planning worker unverified")
+        plan_id, = planning
+        plan = children[plan_id]
+        order = [verified_skill_use(plan, paths[name]) for name in
+                 ("openspec-explore", "solution-review", "openspec-propose")]
+        require(all(order) and order[0][0] < order[1][0] < order[2][0],
+                "planning skill-use ordering is unverified")
+        require(any(item.get("type") == "commandExecution" and item.get("exitCode") == 0
+                    and "openspec validate" in item.get("command", "") and "--strict" in item["command"]
+                    for item in plan), "strict proposal validation missing")
+        waiting = []
+        started = []
+        for index, item in enumerate(parent_items):
+            if item.get("type") != "collabAgentToolCall" or item.get("senderThreadId") != root_id:
+                continue
+            if item.get("agentsStates", {}).get(plan_id, {}).get("status") == "completed":
+                waiting.append(index)
+            if delivery_id in item.get("receiverThreadIds", []) and "spawn" in item.get("tool", "").lower():
+                started.append(index)
+        require(waiting and started and min(waiting) < min(started),
+                "Codex planning completion was not observed before delivery dispatch")
+    else:
+        require(not planning, "resume duplicated the existing proposal")
+        plan_id = None
+    pin = verify_ownership(fixture, plan_id, delivery_id)
+    apply = children[delivery_id]
+    require(all(verified_skill_use(apply, paths[name]) for name in
+                ("openspec-verify-change", "openspec-archive-change", "update-changelog")),
+            "effective native Verify, Archive or changelog file use unverified")
+    commands = [item.get("command", "") for item in apply if item.get("type") == "commandExecution"
+                and item.get("exitCode") == 0 and item.get("cwd") == str(checkout)]
+    require(any("unittest" in cmd for cmd in commands) and any("openspec archive" in cmd for cmd in commands)
+            and ("pr", "create") in routes and ("pr", "merge") not in routes, "delivery actions unverified")
+    archive = checkout / "openspec/changes/archive"
+    require(archive.is_dir() and any(archive.iterdir()), "OpenSpec archive output is absent")
+    prs = json.loads((fixture_dir / "github.json").read_text())["prs"]
+    require(len(prs) == 1 and prs[0]["headRefOid"] == git(checkout, "rev-parse", "HEAD"),
+            "fixture delivery does not match the candidate")
+    return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "planning": plan_id,
+            "delivery": delivery_id, "proposal_pin": pin, "fixture_github_only": True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authorized-model", action="store_true",
-                        help="Allow model calls with a dedicated CODEX_API_KEY for this bootstrap")
+                        help="Allow native model execution only against the explicit endpoint")
+    parser.add_argument("--provider-url", help="Explicit Codex Responses API base URL; does not use ChatGPT login")
+    parser.add_argument("--model", help="Model ID on the authorized fixture endpoint")
+    parser.add_argument("--case", choices=("journey", "resume-plan", "resume-pr"),
+                        help="Run the natural fixture request in a real supervisor")
     args = parser.parse_args()
-    if args.authorized_model and not os.environ.get("CODEX_API_KEY"):
-        parser.error("BLOCKED: dedicated CODEX_API_KEY unavailable")
+    if args.case and not args.authorized_model:
+        parser.error("fixture case requires --authorized-model")
+    if args.authorized_model and not (args.provider_url and args.model):
+        parser.error("model execution requires --provider-url and --model")
+    if args.authorized_model:
+        endpoint = urlsplit(args.provider_url)
+        if (endpoint.scheme not in ("http", "https") or not endpoint.hostname
+                or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment
+                or (endpoint.scheme != "https" and endpoint.hostname not in ("localhost", "127.0.0.1", "::1"))):
+            parser.error("use a credential-free HTTPS URL, or HTTP on loopback")
     cli, openspec = shutil.which("codex"), shutil.which("openspec")
     if not cli or not openspec:
         raise RuntimeError("BLOCKED: real Codex and OpenSpec CLIs required; no OpenCode fallback")
@@ -150,6 +337,16 @@ def main():
         return result.stdout
 
     active = home / ".local/share/my-ai-skills/active"
+    model_options = []
+    if args.authorized_model:
+        model_options = ["--model", args.model, "-c", 'model_provider="fixture"',
+                         "-c", 'model_providers.fixture.name="Authorized fixture endpoint"',
+                         "-c", 'model_providers.fixture.wire_api="responses"',
+                         "-c", f"model_providers.fixture.base_url={json.dumps(args.provider_url)}"]
+        if os.environ.get("MY_AI_SKILLS_SMOKE_API_KEY"):
+            env["MY_AI_SKILLS_SMOKE_API_KEY"] = os.environ["MY_AI_SKILLS_SMOKE_API_KEY"]
+            model_options += ["-c", 'model_providers.fixture.env_key="MY_AI_SKILLS_SMOKE_API_KEY"',
+                              "-c", 'shell_environment_policy.exclude=["MY_AI_SKILLS_SMOKE_API_KEY"]']
     thread_ids = set()
     # Supported per-invocation restrictions: keep all GitHub traffic inside
     # the fixture. ChatGPT apps are otherwise enabled even in an empty HOME.
@@ -161,22 +358,29 @@ def main():
     def snapshot(repo):
         return source_snapshot(repo, run)
 
-    def native(label, repo, prompt):
+    def native(label, repo, prompt, *, supervisor=False):
         index = len(results["sessions"])
         before = snapshot(repo)
         common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo).strip())
         gitdir = Path(run(["git", "rev-parse", "--absolute-git-dir"], cwd=repo).strip())
-        permissions = native_permissions(base, repo, common, gitdir, False)
+        permissions = native_permissions(base, repo, common, gitdir, supervisor)
         # Native discovery is inspected, not reconstructed from skill bodies.
         visible = run([cli, *native_config, *permissions, "--cd", repo, "debug", "prompt-input", prompt], cwd=repo)
         (base / f"input-{index}.json").write_text(visible)
         # The official profile permits fixture metadata capture and explicitly
         # grants Git metadata writes only to writers. Readers inherit read-only,
         # not :workspace (whose inherited root write rule would win a tie).
-        command = [cli, "exec", *native_config, "--json", "--ephemeral", "--ignore-user-config",
+        config = [option for option in native_config if option != "agents.enabled=false"]
+        if config[-1] == "-c":
+            config.pop()
+        config += (["--enable", "multi_agent_v2"] if supervisor else ["-c", "agents.enabled=false"])
+        command = [cli, "exec", *config, *model_options, "--json", "--ignore-user-config",
                    "--ignore-rules", *permissions, "--cd", str(repo)]
-        full_prompt = prompt + ("\nRead-only bootstrap: no network, GitHub or connector calls; "
-                                "do not read credential files or modify the checkout.")
+        if not supervisor:
+            command.append("--ephemeral")
+        full_prompt = prompt if supervisor else prompt + (
+            "\nRead-only bootstrap: no network, GitHub or connector calls; "
+            "do not read credential files or modify the checkout.")
         events = []
         stderr = (base / f"stderr-{index}.log").open("w")
         process = subprocess.Popen(command, cwd=repo, env=env, stdin=subprocess.PIPE,
@@ -219,7 +423,8 @@ def main():
         assert not any(e.get("item", {}).get("type") in ("mcp_tool_call", "web_search")
                        for e in events), "Native fixture escaped into external connectors/search"
         thread_ids.add(thread)
-        assert snapshot(repo) == before, "Read-only native execution changed the checkout"
+        if not supervisor:
+            assert snapshot(repo) == before, "Read-only native execution changed the checkout"
         response = "\n".join(e.get("item", {}).get("text", "") for e in events
                              if e.get("item", {}).get("type") == "agent_message")
         results["sessions"].append({"label": label, "thread_id": thread, "exit_code": code,
@@ -273,7 +478,9 @@ def main():
         worktree = base / "worktree with spaces"
         run(["git", "worktree", "add", "-qb", "smoke-issue", worktree], cwd=projects[0])
         skills = (*ACTIONS.values(), "develop")
-        for location in (*projects, worktree):
+        locations = (*projects, worktree)
+        registry = app_server_skills(cli, env, locations)
+        for location in locations:
             prompt = (" ".join("$" + skill for skill in skills)
                       + "\nNative bootstrap only: inspect the loaded skills and OpenSpec root. "
                       "Do not plan, implement, archive, initialize or update anything.")
@@ -287,14 +494,28 @@ def main():
             for skill in ACTIONS.values():
                 assert discovered[skill] == location / ".agents/skills" / skill / "SKILL.md"
             assert discovered["develop"].resolve() == (active / "skills/develop/SKILL.md").resolve()
+            assert {skill: path.resolve() for skill, path in registry[location].items() if skill in skills} == {
+                skill: discovered[skill].resolve() for skill in skills}
             results["locations"][location.name] = {"directory": str(location),
                 "discovered": {skill: str(discovered[skill]) for skill in skills}}
         results["discovery"] = "PASS"
         if not args.authorized_model:
             print("DISCOVERY PASS: native develop/OpenSpec paths. Native invocation and T1 BLOCKED.")
             return
-        env["CODEX_API_KEY"] = os.environ["CODEX_API_KEY"]
-        for location in (*projects, worktree):
+        if args.case:
+            fixture = setup(base / args.case, args.case)
+            _, _, _ = native("fixture-supervisor", Path(fixture["checkout"]), fixture["prompt"], supervisor=True)
+            root_id = results["sessions"][-1]["thread_id"]
+            threads = native_threads(cli, env, Path(fixture["checkout"]), root_id)
+            (base / "codex-threads.json").write_text(json.dumps(threads, indent=2) + "\n")
+            fixture_dir = base / args.case
+            registry = app_server_skills(cli, env, (Path(fixture["checkout"]),))
+            results["native_case"] = check_codex(fixture_dir, fixture, root_id, threads, registry)
+            if args.case == "journey":
+                results["T1"] = "PASS: fixture-only native journey"
+            print(json.dumps(results["native_case"], indent=2))
+            return
+        for location in locations:
             prompt = (" ".join("$" + skill for skill in skills)
                       + "\nRead only: load the full instructions from the effective native paths. "
                       "Inspect the OpenSpec root; do not edit, archive, or initiate delivery.")
@@ -305,9 +526,9 @@ def main():
                                and e.get("item", {}).get("exit_code") == 0)
             for skill in skills:
                 assert f"name: {skill}" in output, f"No invocation evidence for {skill}"
-            results["locations"][location.name]["invoked"] = list(skills)
-        results["bootstrap"] = "PASS"
-        print("BOOTSTRAP PASS: native develop/OpenSpec discovery and invocation. T1 BLOCKED.")
+            results["locations"][location.name]["read_content"] = list(skills)
+        results["bootstrap"] = "DISCOVERY AND CONTENT READ ONLY"
+        print("DISCOVERY AND CONTENT READ ONLY: no native invocation or T1 verdict.")
     except Exception as exc:
         results["error"] = f"{type(exc).__name__}: {exc}"
         raise

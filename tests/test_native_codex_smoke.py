@@ -92,6 +92,31 @@ class NativeCodexSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "BLOCKED"):
                     smoke.completed_thread(invalid, code)
 
+    def test_native_skill_file_provenance_rejects_echo_and_wrong_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = root / "SKILL.md"
+            skill.write_text("---\nname: develop\n---\nFull instructions.\n")
+            receipt = {"type": "commandExecution", "cwd": str(root), "exitCode": 0,
+                       "aggregatedOutput": skill.read_text(),
+                       "commandActions": [{"type": "read", "path": "SKILL.md"}]}
+            self.assertEqual(smoke.verified_skill_use([receipt], skill), [0])
+            for wrong in ({**receipt, "exitCode": 1},
+                          {**receipt, "commandActions": []},
+                          {**receipt, "commandActions": [{"type": "read", "path": "other/SKILL.md"}]},
+                          {**receipt, "aggregatedOutput": "name: develop"}):
+                with self.subTest(receipt=wrong):
+                    self.assertEqual(smoke.verified_skill_use([wrong], skill), [])
+
+    def test_native_thread_missing_terminal_turn_is_not_approval(self):
+        thread = {"id": "fixture-thread", "turns": [{"status": "completed",
+                                                     "items": [{"type": "agentMessage"}]}]}
+        self.assertEqual(smoke.completed_items(thread), [{"type": "agentMessage"}])
+        for turns in ([], [{"status": "interrupted", "items": []}], [{"status": "inProgress"}]):
+            with self.subTest(turns=turns):
+                with self.assertRaisesRegex(RuntimeError, "UNVERIFIED"):
+                    smoke.completed_items({**thread, "turns": turns})
+
     def test_shared_runtime_policy_has_no_cross_agent_fallback(self):
         policy = (PATH.parents[1] / "protocol/AI_WORKFLOW.md").read_text()
         for phrase in ("without `resume`, `fork`", "thread/session ID",
