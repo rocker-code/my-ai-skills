@@ -10,7 +10,7 @@ O fluxo começa no agente Web: você descreve a necessidade, as skills consultam
 
 OpenSpec é o ciclo obrigatório: Explore → Propose → Apply → Verify → Archive. [`develop`](skills/develop/SKILL.md) coordena duas sessões nativas distintas no mesmo checkout isolado: planejamento, depois implementação e entrega.
 
-O pacote distribui `create-issue`, `refine-issue`, `develop`, `solution-review`, `simplify` e `update-changelog`. As skills oficiais OpenSpec vêm separadamente pelo perfil do projeto.
+O pacote distribui `create-issue`, `refine-issue`, `develop`, `solution-review`, [`engineering-judgment`](skills/engineering-judgment/SKILL.md), `simplify` e `update-changelog`. O `develop` carrega `engineering-judgment` na sessão de implementação para manter o trabalho proporcional ao escopo e aos riscos reais. As skills oficiais OpenSpec vêm separadamente pelo perfil do projeto.
 
 ### Retomar após interrupção
 

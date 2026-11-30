@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "fixture/develop"
 URL = f"https://github.com/{REPOSITORY}"
 CHANGE = "preserve-score"
-PACKAGE_SKILLS = ("create-issue", "refine-issue", "develop", "solution-review", "simplify",
-                  "update-changelog")
+PACKAGE_SKILLS = ("create-issue", "refine-issue", "develop", "solution-review", "engineering-judgment",
+                  "simplify", "update-changelog")
 OPENSPEC_SKILLS = ("openspec-explore", "openspec-propose", "openspec-apply-change",
                    "openspec-verify-change", "openspec-archive-change", "openspec-sync-specs",
                    "openspec-update-change")

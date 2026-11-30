@@ -10,7 +10,7 @@ The workflow starts with the Web agent: describe your need, and the skills inspe
 
 OpenSpec is the required lifecycle: Explore → Propose → Apply → Verify → Archive. [`develop`](skills/develop/SKILL.md) coordinates two distinct native sessions in the same isolated checkout: planning, then implementation and delivery.
 
-The package distributes `create-issue`, `refine-issue`, `develop`, `solution-review`, `simplify` and `update-changelog`. Official OpenSpec skills are supplied separately by the project profile.
+The package distributes `create-issue`, `refine-issue`, `develop`, `solution-review`, [`engineering-judgment`](skills/engineering-judgment/SKILL.md), `simplify`, and `update-changelog`. The `develop` skill loads `engineering-judgment` in the implementation session to keep the work proportional to scope and actual risks. Official OpenSpec skills are supplied separately by the project profile.
 
 ### Resume after an interruption
 

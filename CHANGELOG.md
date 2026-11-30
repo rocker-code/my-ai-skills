@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+### Adicionado
+
+- A skill `engineering-judgment` orienta a implementação no `develop`: cobre requisitos e riscos concretos, registra melhorias independentes e descarta cenários especulativos.
+
 ### Alterado
 
 - A skill `develop` passa a coordenar planejamento e entrega em sessões nativas separadas no OpenCode e no Codex, com retomada pelo SHA verificado e fila sequencial. A revisão de solução entra antes de Propose, e a entrega exige a suíte local no HEAD final. A atualização global migra o catálogo para seis skills próprias e preserva o perfil OpenSpec. [#86](https://github.com/rocker-code/my-ai-skills/issues/86)
