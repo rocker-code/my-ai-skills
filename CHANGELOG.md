@@ -2,6 +2,9 @@
 
 ## Não lançado
 
+- A instalação e a atualização passam a usar o mesmo comando do skills.sh. Os helpers do `develop` acompanham a skill, e o OpenSpec continua sendo instalado pelo seu próprio canal. A change antiga da #61 saiu da lista de mudanças ativas.
+
+
 ### Adicionado
 
 - A skill `engineering-judgment` orienta a implementação no `develop`: cobre requisitos e riscos concretos, registra melhorias independentes e descarta cenários especulativos.

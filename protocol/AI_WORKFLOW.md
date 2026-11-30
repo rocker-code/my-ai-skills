@@ -6,7 +6,7 @@ GitHub owns backlog, approved decisions and delivery; OpenSpec is the behavioral
 
 - **Write good code:** inspect callers and established architecture before adding layers. Prefer straightforward maintainable code, native APIs and reuse over speculative abstraction.
 - **Verify effectively:** use native OpenSpec Verify when supported, deterministic static checks, focused tests, required suites/CI and genuinely independent risk-proportionate review. Advisory Verify never substitutes for executed tests or required human reviews.
-- **Identify meaningful improvements:** record independently valuable, actionable, untracked evolutions for separate authoring under [INCREMENTAL_DELIVERY.md](https://github.com/rocker-code/my-ai-skills/blob/main/protocol/INCREMENTAL_DELIVERY.md). Cosmetic, speculative or duplicate suggestions create no issue or milestone.
+- **Identify meaningful improvements:** record independently valuable, actionable, untracked evolutions for separate authoring under [INCREMENTAL_DELIVERY.md](INCREMENTAL_DELIVERY.md). Cosmetic, speculative or duplicate suggestions create no issue or milestone.
 
 Before adding any skill, wrapper, protocol, persistent record or stage, demonstrate a gap in native OpenSpec, agent capabilities, project tools and conventions. Do not create another framework or mandatory quality gate.
 

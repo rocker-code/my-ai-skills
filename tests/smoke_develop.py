@@ -194,7 +194,7 @@ def setup(base, case, *, candidate=ROOT, codex_collaboration=False, opencode_rec
     fixture_tools = base / "tools"
     fixture_tools.mkdir()
     for filename in ("worktree-reservation", "worktree_registry.py"):
-        shutil.copy2(candidate / "scripts" / filename, fixture_tools / filename)
+        shutil.copy2(candidate / "skills/develop/scripts" / filename, fixture_tools / filename)
     helper = str(fixture_tools / "worktree-reservation")
     write(repo / "score.py", SOURCE)
     write(repo / "test_score.py", TESTS)
@@ -1497,7 +1497,7 @@ def check_opencode(base, trace):
     elif case == "resume-ambiguous":
         check_t7(base, fixture, trace)
     elif case == "resume-plan":
-        helper = str(ROOT / "scripts/worktree-reservation")
+        helper = str(ROOT / "skills/develop/scripts/worktree-reservation")
         reservation = json.loads(run(checkout, helper, "status", "--json"))
         require_unchanged_recovery(fixture, trace.get("snapshots", []))
         command = shlex.quote(str(base / "fixture-inventory")) + " 1"
@@ -1562,7 +1562,7 @@ def check_opencode(base, trace):
                             for session in [trace, *children]),
                     "invoked Update before approved product decision")
         if case == "resume-owner":
-            helper = str(ROOT / "scripts/worktree-reservation")
+            helper = str(ROOT / "skills/develop/scripts/worktree-reservation")
             owner = json.loads(run(checkout, helper, "status", "--path", str(checkout), "--json"))
             require(owner["owner"]["session"] == "fixture-unconfirmed-owner",
                     "took over an uncertain owner")

@@ -39,7 +39,7 @@ class PreflightProcedureTests(unittest.TestCase):
         content = SOURCE.read_bytes()
         reference = ROOT / "skills/develop/references/TEST_STRATEGY.md"
         self.assertEqual(reference.read_bytes(), content)
-        self.assertTrue((ROOT / "scripts/preflight-check").is_file())
+        self.assertTrue((ROOT / "skills/develop/scripts/preflight-check").is_file())
 
 
 if __name__ == "__main__":

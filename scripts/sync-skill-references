@@ -22,7 +22,7 @@ bundle_reference() {
   install -m 0644 "$repo_root/$source" "$target_dir/$(basename "$source")"
 }
 
-for source in AI_WORKFLOW WORKTREES TEST_STRATEGY REVIEW_POLICY CI_PERFORMANCE; do
+for source in AI_WORKFLOW WORKTREES TEST_STRATEGY REVIEW_POLICY CI_PERFORMANCE INCREMENTAL_DELIVERY; do
   bundle_reference develop "protocol/$source.md"
 done
 bundle_reference develop templates/pull-request.md

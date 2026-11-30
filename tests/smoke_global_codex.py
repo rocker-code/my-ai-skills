@@ -864,7 +864,7 @@ def main():
     codex_home.mkdir(parents=True, mode=0o700)
     tools = base / "tools"
     tools.mkdir()
-    for name in ("git", "gh", "jq", "curl", "python3", "openspec", "codex"):
+    for name in ("git", "gh", "jq", "curl", "python3", "node", "npx", "npm", "openspec", "codex"):
         executable = shutil.which(name)
         if not executable:
             raise RuntimeError(f"BLOCKED: missing {name}")
@@ -890,7 +890,7 @@ def main():
                                f"{result.stderr[:500]}")
         return result.stdout
 
-    active = home / ".local/share/my-ai-skills/active"
+    active = home / ".agents/skills"
     model_options = []
     if args.authorized_model:
         model_options = ["--model", args.model, "-c", 'model_provider="fixture"',
@@ -1001,15 +1001,8 @@ def main():
         help_text = run([cli, "exec", "--help"])
         if not all(flag in help_text for flag in ("--json", "--cd", "--ephemeral", "--sandbox")):
             raise RuntimeError("BLOCKED: required native exec flags unavailable")
-        runner = ("import importlib.machinery,sys;"
-                  "m=importlib.machinery.SourceFileLoader('installer',sys.argv[1]).load_module();"
-                  "source=sys.argv[2];sys.argv=[sys.argv[1],*sys.argv[3:]];"
-                  "original=m.install;m.install=lambda args:original(args,source=source);sys.exit(m.main())")
-        run(["python3", "-c", runner, ROOT / "scripts/install-global", ROOT,
-             "--agent", "codex", "--revision", revision])
-        assert not (home / ".config/opencode").exists()
-        manifest = json.loads((active / "manifest.json").read_text())
-        assert manifest["revision"] == revision
+        run(["npx", "--yes", "skills", "add", ROOT / "skills", "-g",
+             "-a", "codex", "-s", "*", "-y"], cwd=base, timeout=180)
         profile = json.loads(run([openspec, "config", "list", "--json"]))
         workflows = list(dict.fromkeys([*profile.get("workflows", ["explore", "propose", "apply", "archive"]),
                                        "verify"]))
@@ -1056,7 +1049,7 @@ def main():
             for skill in ACTIONS.values():
                 assert discovered[skill] == location / ".agents/skills" / skill / "SKILL.md"
             for skill in PACKAGE_SKILLS:
-                assert discovered[skill].resolve() == (active / "skills" / skill / "SKILL.md").resolve()
+                assert discovered[skill].resolve() == (active / skill / "SKILL.md").resolve()
             all_expected = (*ACTIONS.values(), *PACKAGE_SKILLS)
             assert {skill: path.resolve() for skill, path in registry[location].items() if skill in all_expected} == {
                 skill: discovered[skill].resolve() for skill in all_expected}

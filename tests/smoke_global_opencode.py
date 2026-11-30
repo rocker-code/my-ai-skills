@@ -137,7 +137,7 @@ def main():
     home.mkdir()
     tools = base / "tools"
     tools.mkdir()
-    for name in ("git", "gh", "jq", "curl", "python3", "openspec", "opencode"):
+    for name in ("git", "gh", "jq", "curl", "python3", "node", "npx", "npm", "openspec", "opencode"):
         (tools / name).symlink_to(shutil.which(name))
     env = {key: os.environ[key] for key in ("PATH", "LANG", "TERM") if key in os.environ}
     env.update(HOME=str(home), TMPDIR=str(scratch), PATH=f"{home}/.local/bin:{tools}:/usr/bin:/bin",
@@ -167,7 +167,7 @@ def main():
     config_path = home / ".config/opencode/opencode.json"
     config_path.parent.mkdir(parents=True)
     config_path.write_text(json.dumps(config))
-    results = {"base": str(base), "workspace": str(workspace), "installer_revision": revision, "locations": {}, "bootstrap": "FAIL",
+    results = {"base": str(base), "workspace": str(workspace), "source_revision": revision, "locations": {}, "bootstrap": "FAIL",
                "T1": "BLOCKED: no authorized isolated model execution/effective profile"}
     server = None
 
@@ -188,17 +188,9 @@ def main():
         run([openspec, "config", "set", "workflows", json.dumps(workflows)])
         run([openspec, "config", "set", "profile", "custom"])
         scope = ["--scope", "project"] if "--scope" in run([openspec, "init", "--help"]) else []
-        # Isolated smoke injects the local Git transport via the internal API;
-        # the published entrypoint never accepts a source override.
-        runner = ("import importlib.machinery,sys; "
-                  "m=importlib.machinery.SourceFileLoader('installer',sys.argv[1]).load_module(); "
-                  "source=sys.argv[2]; sys.argv=[sys.argv[1],*sys.argv[3:]]; "
-                  "original=m.install; m.install=lambda args: original(args,source=source); "
-                  "sys.exit(m.main())")
-        run(["python3", "-c", runner, str(ROOT / "scripts/install-global"), str(ROOT),
-             "--agent", "opencode", "--revision", revision])
-        active = home / ".local/share/my-ai-skills/active"
-        assert json.loads((active / "manifest.json").read_text())["revision"] == revision
+        run(["npx", "--yes", "skills", "add", str(ROOT / "skills"), "-g",
+             "-a", "opencode", "-s", "*", "-y"], cwd=base, timeout=180)
+        active = home / ".agents/skills"
 
         projects = []
         for name in ("project-one", "project-two"):
@@ -282,7 +274,7 @@ def main():
                 time.sleep(0.5)
             for skill in PACKAGE_SKILLS:
                 assert Path(skill_map[skill]["path"]).resolve() == (
-                    active / "skills" / skill / "SKILL.md").resolve()
+                    active / skill / "SKILL.md").resolve()
             record = {"directory": str(location),
                       "skills": {skill: skill_map[skill]["path"] for skill in ACTIONS.values()},
                       "global_skills": {skill: skill_map[skill]["path"] for skill in PACKAGE_SKILLS},
@@ -305,7 +297,7 @@ def main():
             results["locations"][location.name] = record
         recovery = setup(workspace / "native-shell-recovery", "resume-plan")
         results["native_shell_recovery"] = recovery_probe(
-            api, recovery, active / "scripts/worktree-reservation")
+            api, recovery, active / "develop/scripts/worktree-reservation")
         cases = dict.fromkeys(("journey", "resume-plan", args.case)) if args.case else ("journey", "resume-plan")
         fixtures = {case: setup(workspace / case, case) for case in cases}
         results["catalog_isolation"] = {case: catalog_probe(api, reject_skill, fixture)

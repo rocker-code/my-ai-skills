@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "skills/develop/scripts"))
 from attempt_log import MalformedLog, check, parse  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "attempt_log"
@@ -52,7 +52,7 @@ class AttemptLogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "attempts.json"
             path.write_text(json.dumps(data))
-            proc = subprocess.run([str(ROOT / "scripts" / "attempt-log"), "check", str(path), "--final"], capture_output=True, text=True)
+            proc = subprocess.run([str(ROOT / "skills/develop/scripts" / "attempt-log"), "check", str(path), "--final"], capture_output=True, text=True)
             self.assertEqual(0, proc.returncode, proc.stderr)
             self.assertTrue(json.loads(proc.stdout)["ready"])
 
@@ -316,7 +316,7 @@ class AttemptLogTests(unittest.TestCase):
         data = fixture("blockers")
         result = check(data, final=True)
         self.assertEqual((True, False, [], "blocked", "BLOCKED", "environment"), (result["valid"], result["ready"], result["violations"], result["groups"][0]["status"], result["blocker_state"], result["wait_reason"]))
-        proc = subprocess.run([str(ROOT / "scripts" / "attempt-log"), "check", str(FIXTURES / "blockers.json"), "--final"], capture_output=True, text=True)
+        proc = subprocess.run([str(ROOT / "skills/develop/scripts" / "attempt-log"), "check", str(FIXTURES / "blockers.json"), "--final"], capture_output=True, text=True)
         self.assertEqual(1, proc.returncode, proc.stderr)
         self.assertEqual([], json.loads(proc.stdout)["violations"])
 
@@ -367,7 +367,7 @@ class AttemptLogTests(unittest.TestCase):
         self.assertIn("E_WEAKENED", codes(data, final=True))
 
     def test_cli_check_exit_codes(self):
-        script = str(ROOT / "scripts" / "attempt-log")
+        script = str(ROOT / "skills/develop/scripts" / "attempt-log")
         for name, final, expected in (("t1_diagnosed_alternative", True, 0), ("t1_override_no_effect", False, 1), ("blockers", False, 0)):
             proc = subprocess.run([script, "check", str(FIXTURES / f"{name}.json")] + (["--final"] if final else []), capture_output=True, text=True)
             self.assertEqual(expected, proc.returncode, proc.stderr)

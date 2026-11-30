@@ -3,9 +3,10 @@ schema: spec-driven
 context: |
   Project: AI Engineering Workflow (rocker-code/my-ai-skills) — reusable agent
   skills, shared protocol documents and helper scripts.
-  Sources of truth: skills/*/SKILL.md, protocol/*.md, scripts/, templates/.
+  Sources of truth: skills/*/SKILL.md, protocol/*.md, skills/develop/scripts/, templates/.
   Shared references under skills/*/references/ are generated from official
-  sources with scripts/sync-skill-references, independently of any plugin.
+  sources with scripts/sync-skill-references for repository maintenance.
+  Installation and refresh use skills.sh and consume the committed skill folders.
   Tests: python3 -m unittest discover -s tests (plus targeted helper tests).
   README.md (pt-BR) and README.en.md must stay in parity.
 

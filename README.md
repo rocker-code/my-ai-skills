@@ -16,57 +16,19 @@ O pacote distribui `create-issue`, `refine-issue`, `develop`, `solution-review`,
 
 Em uma **nova sessão nativa do OpenCode ou Codex**, no checkout correspondente, peça **“continue de onde parou”** ou informe a URL da issue/milestone. `develop` reconcilia Git/GitHub, OpenSpec, evidências e posse antes de retomar. Escopo ou posse ambíguos bloqueiam escrita; teste interrompido exige prova conclusiva. Trocar de agente reaproveita artefatos duráveis e exige comprovar que o escritor anterior parou.
 
-Após uma instalação global atualizada, `worktree-reservation verify --session <id>` verifica a posse a partir de qualquer subdiretório do checkout; informe `--path <checkout>` ao selecionar outra worktree e `--json` para automação. A sessão sempre vem do chamador. Antes da atualização, use o helper em `~/.local/share/my-ai-skills/active/scripts/worktree-reservation` com `--path` explícito.
-
 ![Fluxo do AI Engineering Workflow: da ideia à issue, entrega incremental segura, registro de evoluções, recuperação após interrupções, changelog, revisão e merge.](docs/images/fluxo-my-ai-skills.svg)
 
 [Veja o fluxo completo na wiki](https://github.com/rocker-code/my-ai-skills/wiki/Guia-do-fluxo).
 
 ## Instalar ou atualizar
 
-Linux/macOS: requer Git, Python 3.10+, `curl`, `gh`, `jq` e somente o agente selecionado no `PATH`: OpenCode V2 ou Codex CLI com `exec --json/--cd/--ephemeral/--sandbox`. Para usar o workflow, OpenSpec **2.x** é necessário, mas **não precisa estar instalado antes**: o instalador verifica o CLI existente sem substituí-lo, recusa 1.x com instrução para atualizá-lo pela origem, ou instala a distribuição standalone oficial para seu usuário se estiver ausente. Autentique GitHub e o agente separadamente. Preflight/version/help não comprovam autenticação, execução de modelo, subagentes ou revisão independente.
-
-Execute o instalador diretamente do GitHub:
+Use o [skills.sh](https://skills.sh) com Node.js e npm. Para usar o `develop`, tenha Git, `gh`, Python 3.10+, OpenSpec 2.x e o CLI escolhido, OpenCode ou Codex. Autentique o agente e o GitHub separadamente.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rocker-code/my-ai-skills/main/scripts/install.sh | sh -s -- --agent opencode
+npx skills add rocker-code/my-ai-skills -g -a opencode -a codex -s '*'
 ```
 
-O script instala a versão mais recente da `main`. Ele baixa o **instalador** do commit imutável `d1c9f27d757e62e2cab82f156b10fad25dda3574`, confere seu SHA-256 `92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310` e só então o usa para instalar a revisão atual, incluindo o comando global `worktree-reservation`.
-Esse commit precisa permanecer ancestral da `main`: integre esta PR por **merge commit**, nunca squash/rebase, para publicar o launcher e seu objeto pinado juntos. Se o `curl` falhar, ele avisa, mas o pipeline pode retornar sucesso sem instalar nada. **A verificação não cobre o próprio script obtido de `main`**: revise [seu código](scripts/install.sh) antes de executá-lo ou use a [entrada verificada](#entrada-verificada) abaixo para maior garantia.
-
-Para **atualizar para a versão mais recente da `main`**, execute (somente quando quiser atualizar):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/rocker-code/my-ai-skills/main/scripts/update.sh | sh
-```
-
-**Os dois comandos instalam a revisão mais recente ao serem executados.** `update.sh` apenas deixa explícita a intenção de atualizar; ele confia na `main` atual e chama o mesmo instalador verificado. Nenhuma atualização roda em segundo plano. Não use `npx skills update` nem execute o instalador da instalação ativa para atualizar o pacote.
-
-Na primeira instalação, escolha `--agent codex` em vez de `--agent opencode` para usar somente Codex; repita `--agent opencode --agent codex` para ambos. Não há autodetecção nem default implícito. Update sem flags preserva a seleção comprovada; seleção explícita posterior é **aditiva**, inclusive na mesma revisão. Não remove agentes por omissão; runtime mantido ausente bloqueia com diagnóstico.
-
-A inspeção de `config.toml` Codex usa **Tomli 2.5.0** incorporado (puro Python, MIT), igual em Python 3.10+ e no bootstrap standalone, sem pip, pacote ambiente ou download adicional. [Proveniência, licença completa e inspeção offline](scripts/vendor/TOMLI.md). Grafias TOML equivalentes de skills canônicas desabilitadas exigem reconciliação explícita; documento inválido, UTF-8/tipos incompatíveis ou limites de tamanho (1 MiB)/parser bloqueiam sem expor valores nem alterar config/auth ou publicar parcialmente. Isso não resolve toda a precedência/configuração efetiva do runtime. OpenCode-only não carrega o parser.
-
-Um snapshot canônico fica em `${XDG_DATA_HOME:-$HOME/.local/share}/my-ai-skills/versions/<SHA>`, com `active` compartilhado. Manifesto schema 2 registra integrações **disponíveis**, arquivos/modos/origem; `guidance.json` schema 2 vincula a revisão ativa aos agentes **instalados**, caminhos e hashes dos blocos gerenciados. Instalações OpenCode schema 1 são verificadas contra Git confiável antes da migração, sem regravar versões antigas. Links OpenCode ficam em `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills`; links Codex em `$HOME/.agents/skills` (não relocados por CODEX_HOME), com orientação em `${CODEX_HOME:-$HOME/.codex}/AGENTS.md`. Ambos apontam para o mesmo `active/skills`. Estado parcial inconsistente após interrupção bloqueia a próxima publicação; links órfãos não são adotados por parecerem gerenciados.
-
-Config/auth/hooks permanecem intocados. CODEX_HOME/XDG alterados, symlinks ancestrais, origem incerta, skills homônimas/desabilitadas ou `AGENTS.override.md` sombreando orientação exigem reconciliação explícita. Colisão em um agente impede publicação nos dois; falha reverte somente efeitos comprovadamente próprios. Diagnóstico local com `--project` não autoriza edição; `--baseline-revision` e `--reconcile-path` autorizam somente paths idênticos ao baseline, com backup.
-
-Use os scripts descartáveis OpenCode e Codex em `tests/smoke_global_*.py` para diagnosticar o bootstrap nativo. Descoberta e invocação sozinhas não comprovam a jornada de `develop`. A prova completa exige perfil efetivo e orçamento autorizados, um supervisor atendendo um pedido natural e evidência nativa dos dois workers. O GitHub de fixture não comprova checks, revisão ou merge hospedados.
-
-Para uma jornada nativa autorizada, execute o script correspondente com `--case journey --authorized-model --provider-url <endpoint> --model <id>`; `--case resume-plan` exercita a retomada. O provedor do fixture é explícito (compatível com OpenAI no OpenCode, Responses API no Codex); use um endpoint isolado aprovado e, se necessário, uma chave dedicada `MY_AI_SKILLS_SMOKE_API_KEY`. Não há reaproveitamento de login pessoal. O supervisor precisa da capacidade de iniciar workers nativos; recibo nativo falho ou incompleto segue sem verificação.
-
-Caches Python (`__pycache__`, `.pyc`, `.pyo`) não bloqueiam a atualização. Arquivos e diretórios extras comuns são preservados na versão anterior, com aviso, ao trocar de revisão; não são migrados. Arquivos oficiais alterados ou ausentes e links simbólicos inesperados continuam bloqueando. A versão de destino mantém a validação estrita de entradas extras desconhecidas.
-
-### Entrada verificada
-
-Para não executar um launcher mutável, confira a origem do SHA/digest literal acima e use o comando abaixo após sua publicação. Ele instala a **revisão pinada**, não a `main` mais recente. Troque somente `--revision` por outro SHA completo previamente revisado para escolher outro pacote; escolha o agente ou ambos conforme explicado acima. Não derive o digest dos próprios bytes baixados.
-
-```bash
-( tmp=$(mktemp) && trap 'rm -f "$tmp"' EXIT &&
-  curl -fsSL 'https://raw.githubusercontent.com/rocker-code/my-ai-skills/d1c9f27d757e62e2cab82f156b10fad25dda3574/scripts/install-global' -o "$tmp" &&
-  python3 -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2] else 1)' "$tmp" '92fbc187da5e71af1ac5380e6be466d061da26f799ca23512ca94ca01608b310' &&
-  python3 "$tmp" --revision d1c9f27d757e62e2cab82f156b10fad25dda3574 --agent codex )
-```
+Repita o mesmo comando para obter o catálogo atual do repositório, incluindo skills novas. Use uma única opção `-a` para escolher apenas um agente. Cada skill leva seus recursos. Os helpers do `develop` rodam com Python a partir da pasta `scripts/` da skill instalada. O OpenSpec fornece suas skills oficiais pelo perfil nativo do projeto.
 
 ## Configurar o projeto no agente Web
 
@@ -103,7 +65,7 @@ integration to read the current main version of the relevant skill and shared pr
 
 For status questions, use current GitHub evidence read-only. Report the blocker
 and one next action. Perform local package updates only on explicit request
-using the verified CLI instructions in the repository README; a Web agent
+using the skills.sh command in the repository README; a Web agent
 cannot update a local installation.
 
 Also read the necessary references linked by these files. Reuse the reads within
@@ -141,10 +103,10 @@ Os comandos `workflow-event` e `workflow-report` foram removidos. Não há colet
 
 ## Usar
 
-O instalador e o atualizador conferem ao final o pacote, cada integração selecionada e o OpenSpec. Abra uma nova sessão do agente escolhido. No primeiro uso em um projeto, o agente confere a integração OpenSpec 2.x e pede autorização específica antes de inicializar ou atualizar; a instalação global não modifica projetos. Confira descoberta e invocação das skills oficiais `openspec-explore`, `openspec-propose`, `openspec-apply-change`, `openspec-verify-change` e `openspec-archive-change`; comandos `/opsx-*` legados não são exigidos. Habilite Verify pelo perfil oficial preservando workflows existentes; use `--scope project` nas fixtures quando suportado. Preserve ferramentas já configuradas, arquivos personalizados e config/specs/changes; bloqueie conflitos sem forçar. Codex usa skills nativas (`$nome-da-skill`) e execuções novas verificadas; não exige OpenCode nem simula sua API.
+Abra uma nova sessão do agente escolhido. No primeiro uso em um projeto, o agente confere a integração OpenSpec 2.x e pede autorização específica antes de inicializar ou atualizar; a instalação global não modifica projetos. Confira descoberta e invocação das skills oficiais `openspec-explore`, `openspec-propose`, `openspec-apply-change`, `openspec-verify-change` e `openspec-archive-change`; comandos `/opsx-*` legados não são exigidos. Habilite Verify pelo perfil oficial preservando workflows existentes; use `--scope project` nas fixtures quando suportado. Preserve ferramentas já configuradas, arquivos personalizados e config/specs/changes; bloqueie conflitos sem forçar. Codex usa skills nativas (`$nome-da-skill`) e execuções novas verificadas; não exige OpenCode nem simula sua API.
 
 Peça **“Cuide da issue: URL”** ou **“Cuide deste milestone: URL”**; acrescente **“sem merge”** se quiser integrar manualmente. O fluxo planeja com OpenSpec, implementa, testa, prepara a PR e revisa; o merge padrão só ocorre após as verificações exigidas. O agente precisa de acesso ao GitHub e de sessões/worktrees isoladas para executar o fluxo completo.
 
 A preparação de PR chama `update-changelog` para registrar mudanças relevantes em **Não lançado**, atualizando o arquivo existente ou criando `CHANGELOG.md`. Também é possível pedir “gere o changelog” diretamente.
 
-[Guia do fluxo e demais recursos](https://github.com/rocker-code/my-ai-skills/wiki/Guia-do-fluxo) · [Instalação legada por projeto](https://github.com/rocker-code/my-ai-skills/wiki/Instalacao-legada) (não necessária para a instalação global) · [Wiki](https://github.com/rocker-code/my-ai-skills/wiki)
+[Guia do fluxo e demais recursos](https://github.com/rocker-code/my-ai-skills/wiki/Guia-do-fluxo) · [Wiki](https://github.com/rocker-code/my-ai-skills/wiki)
