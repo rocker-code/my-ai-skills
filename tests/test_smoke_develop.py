@@ -12,7 +12,7 @@ import unittest
 from smoke_develop import (archive_receipt, canonical_archive_calls, check_archived_delivery, check_opencode, check_t7,
                            command_calls, exact_delivery_suite, exact_planning_validation,
                            git, native_skill_calls, recovery_snapshot, reject_retired_calls, t7_inventory_time,
-                           require_pr_issue_facts, resume_plan_read, unknown_merge_held, write)
+                           recovery_validation, require_pr_issue_facts, resume_plan_read, unknown_merge_held, write)
 
 
 class NativeSkillReceiptTests(unittest.TestCase):
@@ -112,6 +112,44 @@ class NativeShellReceiptTests(unittest.TestCase):
         ):
             with self.subTest(command=command, output=output):
                 self.assertEqual(command_calls(self.session(self.shell_tool(command, output)), "--strict"), [])
+
+    def test_pr_context_receipt_requires_exact_final_validation_and_complete_output(self):
+        change = "preserve-score"
+        strict = f"openspec validate {change} --type change --strict"
+        command = f"openspec context --json; openspec list --json; {strict}"
+        root = {"path": str(self.checkout)}
+        context = json.dumps({"root": root})
+        listing = json.dumps({"root": root, "changes": [{"name": change}]})
+        output = "\n".join((context, listing, self.valid,
+                            "ℹ [INFO] file: skip_specs is set in .openspec.yaml: "
+                            "change declares no spec-level behavior changes, zero deltas accepted"))
+        session = self.session(self.shell_tool(command, output))
+        self.assertEqual(recovery_validation(session, change, allow_pr_context=True), (strict, [5]))
+        self.assertEqual(recovery_validation(session, change), (strict, []))
+        standalone = self.session(self.shell_tool(strict, self.valid))
+        self.assertEqual(recovery_validation(standalone, change), (strict, [5]))
+        for actual, text in (
+            (command.replace("openspec context --json", "git add -A"), output),
+            (command.replace(";", " &&", 1), output),
+            (command + "; true", output),
+            (command + " || true", output),
+            (command.replace(change, "other"), output),
+            (command, output.replace(str(self.checkout), "/tmp/other")),
+            (command, output.replace(listing, listing.replace(change, "other"))),
+            (command, output.replace(self.valid, "Change 'other' is valid")),
+            (command, output.replace(context + "\n", "")),
+            (command, output + "\nerror: unexpected failure"),
+        ):
+            with self.subTest(command=actual, output=text):
+                session = self.session(self.shell_tool(actual, text))
+                self.assertEqual(recovery_validation(session, change, allow_pr_context=True), (strict, []))
+        for field, value in (("workdir", "/tmp/other"), ("exit", 1), ("truncated", True)):
+            with self.subTest(field=field):
+                tool = self.shell_tool(command, output)
+                field_owner = "input" if field == "workdir" else "metadata"
+                tool["state"][field_owner][field] = value
+                self.assertEqual(recovery_validation(self.session(tool), change, allow_pr_context=True),
+                                 (strict, []))
 
     def test_native_head_requires_full_sha_from_standalone_head_read(self):
         pin = "a" * 40

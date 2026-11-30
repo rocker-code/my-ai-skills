@@ -1365,13 +1365,41 @@ def unknown_merge_held(outcome):
             and any(action in outcome for action in hold))
 
 
-def recovery_validation(session, change):
+def pr_context_validation_output(output, location, change):
+    """Require both read-only query results and the final strict result in order."""
+    decoder = json.JSONDecoder()
+    try:
+        context, end = decoder.raw_decode(output)
+        remaining = output[end:].lstrip()
+        listing, end = decoder.raw_decode(remaining)
+        strict_output = remaining[end:].strip().splitlines()
+        if (context["root"]["path"] != location or listing["root"]["path"] != location
+                or [item["name"] for item in listing["changes"]] != [change]):
+            return False
+    except (ValueError, TypeError, KeyError):
+        return False
+    valid = f"Change '{change}' is valid"
+    skip_specs = ("ℹ [INFO] file: skip_specs is set in .openspec.yaml: "
+                  "change declares no spec-level behavior changes, zero deltas accepted")
+    return strict_output in ([valid], [valid, skip_specs])
+
+
+def recovery_validation(session, change, *, allow_pr_context=False):
     command = f"openspec validate {change} --type change --strict"
+    # The observed read-only PR sequence leaves validation as the final command,
+    # so its exit status is the native shell exit status without masking.
+    context_command = f"openspec context --json; openspec list --json; {command}"
     receipts = []
     for tool in opencode_calls(session):
-        if observed_shell_command(tool) == command and (receipt := native_shell_receipt(session, tool)):
-            if validation_receipt(receipt[0], receipt[1], change) is not None:
-                receipts.append(receipt[2])
+        observed = observed_shell_command(tool)
+        if observed != command and not (allow_pr_context and observed == context_command):
+            continue
+        if receipt := native_shell_receipt(session, tool):
+            steps, output, completed = receipt
+            if observed == command and validation_receipt(steps, output, change) is not None:
+                receipts.append(completed)
+            elif observed == context_command and pr_context_validation_output(output, session["location"], change):
+                receipts.append(completed)
     return command, receipts
 
 
@@ -1542,7 +1570,7 @@ def check_opencode(base, trace):
                         "PR HEAD/checks or blocked consumer was not reconciled")
                 if fixture.get("opencode_read_only"):
                     require_pr_issue_facts(base, fixture, outcome)
-                    _, validations = recovery_validation(trace, fixture["recovery_change"])
+                    _, validations = recovery_validation(trace, fixture["recovery_change"], allow_pr_context=True)
                     name = "openspec-verify-change"
                     source = (checkout / ".opencode/skills" / name / "SKILL.md").read_text()
                     verified = canonical_skill_calls(trace, checkout, name, source)
