@@ -18,6 +18,32 @@ spec.loader.exec_module(smoke)
 
 
 class NativeCodexSmokeTests(unittest.TestCase):
+    def test_resume_pr_bundle_binds_exact_argv_checkout_and_ordered_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / "issue one"
+            names = ("develop", "openspec-verify-change")
+            paths = {name: checkout / ".agents/skills" / name / "SKILL.md" for name in names}
+            for name, path in paths.items():
+                path.parent.mkdir(parents=True)
+                path.write_text(f"Instructions for {name}.\n")
+            body = "".join(path.read_text() for path in paths.values())
+            shell = "\n".join([*(f"cat {path.relative_to(checkout)}" for path in paths.values()),
+                               "ls -la ..", "git status --short --branch", "git worktree list --porcelain"])
+            item = {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                    "command": shlex.join(["/bin/bash", "-lc", shell]),
+                    "aggregatedOutput": body + "read-only status output\n", "commandActions": [{"type": "unknown"}]}
+            self.assertTrue(smoke.resume_pr_skill_bundle([item], checkout, paths))
+            for bad in ({**item, "exitCode": 1}, {**item, "cwd": directory},
+                        {**item, "aggregatedOutput": "quoted text:\n" + body},
+                        {**item, "aggregatedOutput": paths[names[0]].read_text()},
+                        {**item, "command": shlex.join(["/bin/bash", "-lc", shell.replace("cat ", "echo ", 1)])},
+                        {**item, "command": shlex.join(["/bin/bash", "-lc", shell + "\npython3 -c pass"])}):
+                with self.subTest(bad=bad):
+                    self.assertFalse(smoke.resume_pr_skill_bundle([bad], checkout, paths))
+            wrong = checkout / "unofficial.md"
+            wrong.write_bytes(paths[names[1]].read_bytes())
+            self.assertFalse(smoke.resume_pr_skill_bundle([item], checkout, {**paths, names[1]: wrong}))
+
     def test_resume_pr_accepts_complete_current_view_but_still_requires_native_verify(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

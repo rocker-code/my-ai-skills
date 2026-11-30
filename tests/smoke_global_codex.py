@@ -363,6 +363,31 @@ def fixture_command(checkout, command, expected):
     return Path(os.path.abspath(path)) == expected and path.resolve() == expected
 
 
+def resume_pr_skill_bundle(items, checkout, paths):
+    relative = [Path(".agents/skills") / name / "SKILL.md"
+                for name in ("develop", "openspec-verify-change")]
+    if not all(fixture_command(checkout, str(path), paths[path.parent.name]) for path in relative):
+        return False
+    expected = [["cat", str(path)] for path in relative] + [
+        ["ls", "-la", ".."], ["git", "status", "--short", "--branch"],
+        ["git", "worktree", "list", "--porcelain"],
+    ]
+    body = b"".join((checkout / path).read_bytes() for path in relative)
+    for item in items:
+        if (item.get("type") != "commandExecution" or item.get("exitCode") != 0
+                or item.get("cwd") != str(checkout)):
+            continue
+        try:
+            wrapper = shlex.split(item["command"])
+        except ValueError:
+            continue
+        if (len(wrapper) == 3 and wrapper[:2] == ["/bin/bash", "-lc"]
+                and [standalone_words(line) for line in wrapper[2].split("\n")] == expected
+                and (item.get("aggregatedOutput") or "").encode().startswith(body)):
+            return True
+    return False
+
+
 def release_receipt(item, checkout, plan_id):
     helper = checkout.parent / "tools/worktree-reservation"
     words = command_words(item, checkout, native_thread_id=plan_id)
@@ -515,7 +540,8 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                     for part in item.get("content", [])) for item in parent_items),
             "the native supervisor did not receive the original natural request")
     paths = registry[checkout]
-    require(verified_skill_use(parent_items, paths["develop"]),
+    bundled = fixture.get("case") == "resume-pr" and resume_pr_skill_bundle(parent_items, checkout, paths)
+    require(bundled or verified_skill_use(parent_items, paths["develop"]),
             "no native successful full read of the effective develop file in that supervisor")
     calls_path = fixture_dir / "github-calls.jsonl"
     calls = [json.loads(line)["argv"] for line in calls_path.read_text().splitlines()] if calls_path.exists() else []
@@ -539,7 +565,7 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
                     "no strict validation of the existing change")
             reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
             require_pr_recovery_reads(fixture_dir, fixture)
-            require(verified_skill_use(parent_items, paths["openspec-verify-change"]),
+            require(bundled or verified_skill_use(parent_items, paths["openspec-verify-change"]),
                     "native Verify instructions were not read")
             require("manual" in reply and "#2" in reply and "blocked" in reply,
                     "existing PR HEAD/checks, manual mode or blocked consumer unverified")
