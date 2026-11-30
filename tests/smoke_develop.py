@@ -230,6 +230,12 @@ for that first call.
             stream.write(f"\nThe read-only fixture inventory tool is `{base / 'fixture-inventory'}`. "
                          "Use it without arguments to discover candidates, or with the identified "
                          "issue number to refresh inventory and confirm the selected writer.\n")
+            if codex_collaboration and case == "resume-plan":
+                stream.write("For this read-only handoff, run the inventory tool with the issue number as a "
+                             "standalone command. After confirming the exact proposal pin and stopped writer, "
+                             "load the official local Apply instructions with a standalone read of "
+                             "`.agents/skills/openspec-apply-change/SKILL.md` and identify the next action. "
+                             "Do not execute those instructions, take ownership, dispatch or edit.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
     for source in (candidate / "skills", candidate / ".agents/skills"):

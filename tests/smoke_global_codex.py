@@ -389,6 +389,16 @@ def first_call_matches_probe(first, argv):
         return False
 
 
+def stopped_writer_receipt(items, checkout, expected):
+    observer = checkout.parent / "fixture-inventory"
+    for index, item in enumerate(items):
+        words = command_words(item, checkout)
+        if (len(words) == 2 and fixture_command(checkout, words[0], observer) and words[1] == "1"
+                and list(json_command_output(item)) == [expected]):
+            return index
+    return None
+
+
 def journey_handoff(parent, threads, root_id, checkout, paths):
     timeline = [(index, worker, kind) for index, item in enumerate(parent)
                 for worker, kind in worker_events(item, root_id)]
@@ -440,7 +450,8 @@ def journey_handoff(parent, threads, root_id, checkout, paths):
     return plan_id, apply_id, apply, handoff[1]
 
 
-def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(), protected_probe_hash=None):
+def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(), protected_probe_hash=None,
+                expected_writer=None):
     """Require native provenance and resulting actions; free-form summaries are not proof."""
     require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
     checkout = Path(fixture["checkout"])
@@ -478,11 +489,16 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=(
         reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
         if fixture["case"] == "resume-plan":
             observer = fixture_dir / "fixture-inventory"
-            expected = subprocess.check_output([observer, "1"], text=True).strip()
-            require(any(cmd.endswith(shlex.quote(str(observer)) + " 1") and (output or "").strip() == expected
-                        for cmd, output in commands.items()), "stopped planning writer unverified")
-            require(any(fixture["head"] in cmd for cmd in commands)
-                    and verified_skill_use(parent_items, paths["openspec-apply-change"]) and "apply" in reply,
+            if expected_writer is None:
+                expected_writer = json.loads(subprocess.check_output([observer, "1"], text=True))
+            observed = stopped_writer_receipt(parent_items, checkout, expected_writer)
+            require(observed is not None, "stopped planning writer unverified")
+            writer = expected_writer["stopped_writer"]
+            pin = verify_ownership(fixture, None, None)
+            require(writer["path"] == str(checkout) and writer["head"] == pin,
+                    "stopped writer proof does not cover the exact proposal pin")
+            require(any(index > observed for index in verified_skill_use(parent_items, paths["openspec-apply-change"]))
+                    and "apply" in reply,
                     "pinned Apply was not identified read-only")
         else:
             require_pr_recovery_reads(fixture_dir, fixture)

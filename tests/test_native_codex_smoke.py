@@ -202,6 +202,23 @@ class NativeCodexSmokeTests(unittest.TestCase):
             with self.subTest(input=invalid):
                 self.assertFalse(smoke.first_call_matches_probe(invalid, argv))
 
+    def test_stopped_writer_requires_one_native_receipt_from_exact_observer(self):
+        checkout = Path("/fixture with spaces/issue one")
+        observer = checkout.parent / "fixture-inventory"
+        expected = {"stopped_writer": {"path": str(checkout), "head": "a" * 40}}
+        command = shlex.join([str(observer), "1"])
+        item = {"type": "commandExecution", "cwd": str(checkout), "exitCode": 0,
+                "command": shlex.join(["/bin/bash", "-c", command]),
+                "aggregatedOutput": "bash diagnostic\n" + json.dumps(expected) + "\n"}
+        self.assertEqual(smoke.stopped_writer_receipt([item], checkout, expected), 0)
+        for invalid in ({**item, "exitCode": 1}, {**item, "cwd": str(checkout.parent)},
+                        {**item, "command": shlex.join(["/bin/bash", "-c", "echo " + command])},
+                        {**item, "command": shlex.join(["/bin/bash", "-c", command + " && true"])},
+                        {**item, "aggregatedOutput": item["aggregatedOutput"] + json.dumps(expected) + "\n"},
+                        {**item, "aggregatedOutput": json.dumps({"stopped_writer": {"head": "b" * 40}})}):
+            with self.subTest(item=invalid):
+                self.assertIsNone(smoke.stopped_writer_receipt([invalid], checkout, expected))
+
     @unittest.skipUnless(shutil.which("openspec"), "the native OpenSpec CLI is required for this fixture")
     def test_strict_validation_without_design_cannot_authorize_apply_dispatch(self):
         with tempfile.TemporaryDirectory() as directory:
