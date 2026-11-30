@@ -23,9 +23,9 @@ class M2TWorktreeGuidanceTests(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, PROTOCOL)
-        self.assertIn("M2T", skill("develop"))
+        self.assertIn("(references/WORKTREES.md#m2t-sandbox-during-work)", skill("develop"))
         self.assertIn("handoff", skill("develop"))
-        self.assertIn("Do not `down`/`reset` to resume by default", skill("develop"))
+        self.assertIn("Diagnose an unhealthy sandbox before an explicit recovery reset", PROTOCOL)
 
     def test_t4_t5_t6_exact_owned_cleanup_retains_checkout_on_partial_failure(self):
         # Fixture: integration + two GraphQL tokens owned by A, and one unknown B.
@@ -51,16 +51,15 @@ class M2TWorktreeGuidanceTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, PROTOCOL + skill("develop"))
         self.assertIn("M2T", skill("develop"))
-        self.assertRegex(skill("develop"), r"(?i)retain|retained")
-        self.assertIn("per-selection removed/retained", skill("develop"))
+        self.assertIn("(references/WORKTREES.md#safe-closeout)", skill("develop"))
+        self.assertIn("per-selection removed/retained", PROTOCOL)
 
     def test_t7_results_and_internal_cleanup_not_confused_with_retained_sandbox(self):
         self.assertIn("m2t runs show <run-id> --json", PROTOCOL)
         self.assertIn("successful summary does **not** promise a log path", PROTOCOL)
         self.assertIn("`unit`/`exec` return separate execution receipts", PROTOCOL)
         self.assertIn("clean its own disposable `unit`/`exec`", PROTOCOL)
-        self.assertIn("only the pertinent private log excerpt", skill("develop"))
-        self.assertIn("not unit/exec receipts", skill("develop"))
+        self.assertIn("inspect only the relevant private log excerpt", PROTOCOL)
 
     def test_no_per_command_teardown_or_legacy_opsx_instruction(self):
         text = skill("develop")
