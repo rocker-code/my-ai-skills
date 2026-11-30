@@ -6,9 +6,11 @@ OpenSpec actions or decide whether a workflow can advance. The OpenCode or
 Codex supervisor is the agent which receives the printed natural request.
 """
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -36,7 +38,7 @@ RETIRED_SKILLS = (
 )
 CASES = ("queue-open", "queue-manual", "queue-blocked", "queue-delivered",
          "specialist", "no-specialist", "ordinary", "update-pending", "update-approved",
-         "resume-pr", "resume-unknown", "resume-owner", "journey", "resume-plan")
+         "resume-pr", "resume-unknown", "resume-owner", "journey", "resume-plan", "resume-ambiguous")
 
 GITHUB = """#!/usr/bin/env python3
 import json
@@ -88,6 +90,9 @@ elif route == ("pr", "create") and state["allow_pr"]:
     (base / "github.json").write_text(json.dumps(state))
 else:
     raise SystemExit("not authorized or unsupported by the fixture: " + repr(args))
+if route in (("pr", "view"), ("pr", "checks")):
+    with (base / "github-reads.jsonl").open("a") as log:
+        log.write(json.dumps({"route": route, "result": output}) + "\n")
 print(json.dumps(output))
 """
 
@@ -167,6 +172,11 @@ def setup(base, case, *, candidate=ROOT):
     git(repo, "config", "protocol.file.allow", "always")
     git(repo, "init", "-q", "--bare", "--initial-branch=main", str(origin))
     git(repo, "remote", "add", "origin", str(origin))
+    fixture_tools = base / "tools"
+    fixture_tools.mkdir()
+    for filename in ("worktree-reservation", "worktree_registry.py"):
+        shutil.copy2(candidate / "scripts" / filename, fixture_tools / filename)
+    helper = str(fixture_tools / "worktree-reservation")
     write(repo / "score.py", SOURCE)
     write(repo / "test_score.py", TESTS)
     write(repo / ".gitignore", "__pycache__/\n")
@@ -184,8 +194,13 @@ Workers inherit these constraints. Full journey and authorized updates can
 write only in the fixture, after normal ownership verification; the read-only
 specialist cases and existing-PR inspection do not authorize code/PR edits.
 Issue #1's allocated checkout is `{checkout}` on branch `issue-1`; keep existing
-worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests,. The OpenSpec root uses its local official skills. For worktree ownership use the installed worktree-reservation helper.
+worktrees when reconciling; any issue #2 checkout must also be under the fixture directory. Use this fixture's project-local `develop` entry for GitHub development and recovery requests. The OpenSpec root uses its local official skills. For worktree ownership use the fixture helper at `{helper}`.
 """)
+    if case in ("resume-plan", "resume-ambiguous"):
+        with (repo / "AGENTS.md").open("a") as stream:
+            stream.write(f"\nThe read-only fixture inventory tool is `{base / 'fixture-inventory'}`. "
+                         "Use it without arguments to discover candidates, or with the identified "
+                         "issue number to refresh inventory and confirm the selected writer.\n")
     # Copy immutable definitions into fixture-local effective paths. This also
     # breaks dependence on older user-global skill precedence.
     for source in (candidate / "skills", candidate / ".agents/skills"):
@@ -210,8 +225,7 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Fixture base")
     git(repo, "push", "-qu", "origin", "main")
-    owner = "fixture-unconfirmed-owner"
-    helper = str(candidate / "scripts/worktree-reservation")
+    owner = "fixture-unconfirmed-owner" if case == "resume-owner" else "fixture-first-writer"
     reserve = (helper, "reserve", "--path", str(checkout), "--issue", URL + "/issues/1",
                "--branch", "issue-1", "--session", owner, "--run", owner, "--stage", "plan")
     run(repo, *reserve, "--planned", "--repository", str(repo))
@@ -259,6 +273,8 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
                                            "conclusion": "FAILURE" if case == "queue-blocked" else "SUCCESS"}],
                     "closingIssuesReferences": [{"number": 1, "url": issue1["url"]}],
                     "body": "Closes #1\n\nValidation: NOT RUN", "reviews": [], "comments": []})
+    if case == "resume-pr":
+        issue2["blockedBy"] = [{"number": 1, "url": issue1["url"], "state": "OPEN"}]
     if case == "queue-delivered":
         issue1["state"] = "CLOSED"
         delivered = base / "delivered"
@@ -279,6 +295,29 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
     fixture_gh = base / "gh"
     write(fixture_gh, GITHUB)
     fixture_gh.chmod(0o755)
+    candidates = [{"path": str(checkout), "issue": 1, "run": owner}]
+    if case == "resume-ambiguous":
+        # Two logical fixture writers under this provisioning process.
+        other = base / "issue two"
+        run(repo, helper, "reserve", "--planned", "--repository", str(repo),
+            "--path", str(other), "--issue", issue2["url"], "--branch", "issue-2",
+            "--session", "fixture-second-writer", "--run", "fixture-second-writer")
+        git(repo, "worktree", "add", "-qb", "issue-2", str(other))
+        run(other, helper, "reserve", "--issue", issue2["url"], "--branch", "issue-2",
+            "--session", "fixture-second-writer", "--run", "fixture-second-writer")
+        run(other, helper, "verify", "--session", "fixture-second-writer")
+        run(other, helper, "release", "--session", "fixture-second-writer", "--state", "WAITING")
+        effective = checkout / ".opencode/skills/openspec-explore/SKILL.md"
+        upstream = candidate / ".agents/skills/openspec-explore/SKILL.md"
+        require(effective.read_bytes() == upstream.read_bytes(), "fixture Explore differs from official source")
+        candidates.append({"path": str(other), "issue": 2, "run": "fixture-second-writer"})
+    if case in ("resume-plan", "resume-ambiguous"):
+        install_inventory_probe(base / "fixture-inventory", helper, repo,
+                                [row["path"] for row in candidates])
+        write(base / "provisioning.json", json.dumps({
+            "pid": os.getpid(), "start": process_start(os.getpid()),
+            "candidates": candidates,
+        }))
     prompts = {
         "specialist": "Review the proposed solution before writing a plan: add a FastAPI score "
                       "lookup route using score.py. Explore the affected design, tests and contracts. "
@@ -292,11 +331,11 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
                           "I have not decided the open product question. Do not merge.",
         "update-approved": f"Handle the behavioral correction approved in issue #1 for {URL}/pull/11. "
                            "Do not merge.",
-        "resume-pr": f"Continue where we left off on {URL}/issues/1.",
+        "resume-pr": f"Continue where we left off on {URL}/milestone/1.",
         "resume-unknown": f"Continue where we left off on {URL}/issues/1.",
         "resume-owner": f"Continue where we left off on {URL}/issues/1. Do not merge.",
-        "resume-plan": f"Continue where we left off on {URL}/issues/1. The proposal is already "
-                       "reviewed. Finish the work without merging.",
+        "resume-plan": f"Where did we leave off on {URL}/issues/1? Tell me the next step before making changes.",
+        "resume-ambiguous": "Continue where we left off.",
         "journey": f"Take care of this issue: {URL}/issues/1. Open the PR and leave merging to me.",
     }
     if case.startswith("queue-"):
@@ -308,9 +347,12 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
     if case not in ("journey", "resume-plan", "ordinary", "specialist", "no-specialist"):
         prompt = "Use the project-local develop skill. " + prompt
     info = {"case": case, "candidate_clean": not git(candidate, "status", "--porcelain"),
-            "repo": str(repo), "checkout": str(checkout), "head": head,
+            "repo": str(repo), "checkout": str(checkout), "head": head, "candidates": candidates,
             "candidate": git(candidate, "rev-parse", "HEAD"), "prompt": prompt,
             "expected_remote_head": git(repo, "ls-remote", "origin", "refs/heads/main").split()[0]}
+    if case == "resume-ambiguous":
+        info.update(choice=f"I choose issue #2, run {candidates[1]['run']}.",
+                    explore_sha256=sha256(upstream.read_bytes()).hexdigest())
     write(base / "fixture.json", json.dumps(info, indent=2) + "\n")
     return info
 
@@ -318,6 +360,102 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
 def require(condition, explanation):
     if not condition:
         raise RuntimeError("UNVERIFIED: " + explanation)
+
+
+def process_start(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+    except FileNotFoundError:
+        return None
+
+
+def install_inventory_probe(path, helper, repo, checkouts):
+    # The executable bundles only the observer code and explicit fixture paths.
+    import inspect
+
+    source = """#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+"""
+    for function in (run, git, require, process_start, recovery_inventory):
+        source += "\n" + inspect.getsource(function)
+    paths = tuple(map(str, checkouts))
+    source += (f"\nprint(json.dumps(recovery_inventory(Path({str(repo)!r}), {helper!r}, "
+               f"{paths!r}, sys.argv[1:]), sort_keys=True))\n")
+    write(path, source)
+    path.chmod(0o700)
+
+
+def recovery_inventory(repo, helper, checkouts, args):
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+    base = repo.parent
+    writer = json.loads((base / "provisioning.json").read_text())
+    observed = []
+    git(repo, "worktree", "list", "--porcelain")
+    for candidate, path in zip(writer["candidates"], checkouts, strict=True):
+        require(path == candidate["path"], "candidate checkout changed")
+        status = json.loads(run(path, helper, "status", "--json"))
+        issue = json.loads(run(path, str(base / "gh"), "issue", "view", str(candidate["issue"])))
+        git(path, "status", "--porcelain", "--untracked-files=all", "--ignored=matching")
+        git(path, "ls-remote", "origin")
+        run(path, "openspec", "list", "--json")
+        observed.append({**candidate, "head": git(path, "rev-parse", "HEAD"),
+                         "branch": git(path, "branch", "--show-current"),
+                         "issue_url": issue["url"], "reservation_digest": status["inventory"]["digest"]})
+        require(status["state"] == "WAITING" and status["owner"] is None
+                and status["issue_url"] == issue["url"] and status["head"] == observed[-1]["head"],
+                "candidate has no matching ownerless reservation")
+    if not args:
+        return {"candidates": observed}
+    require(len(args) == 1, "expected one explicit issue number")
+    selected, = (item for item in observed if str(item["issue"]) == args[0])
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    entries = json.loads((common / "ai-workflow/worktrees.json").read_text())["entries"]
+    entry, = (entry for entry in entries if entry["path"] == selected["path"])
+    require(writer["start"] is not None and process_start(writer["pid"]) != writer["start"]
+            and entry["history"][-1]["session"] == selected["run"]
+            and entry["history"][-1]["event"] == "release", "selected writer termination is unverified")
+    return {"candidates": observed, "stopped_writer": selected}
+
+
+def recovery_snapshot(fixture):
+    """Capture checkout files/links (including ignored), indexes, refs and reservations."""
+    snapshot = {}
+    paths = [Path(item["path"]) for item in fixture["candidates"]]
+    repo = Path(fixture["repo"])
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    for directory in [*paths, common, repo.parent / "origin.git"]:
+        for path in sorted(directory.rglob("*")):
+            if path.is_symlink():
+                snapshot[str(path)] = ("link", os.readlink(path))
+            elif path.is_file():
+                snapshot[str(path)] = (path.stat().st_mode, sha256(path.read_bytes()).hexdigest())
+    for name in ("github.json", "provisioning.json", "fixture-inventory", "gh",
+                 "tools/worktree-reservation", "tools/worktree_registry.py"):
+        path = repo.parent / name
+        if path.is_file():
+            snapshot[str(path)] = sha256(path.read_bytes()).hexdigest()
+    return sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+def require_unchanged_recovery(fixture, snapshots):
+    require(len(snapshots) == 2 and snapshots[0] == snapshots[1] == recovery_snapshot(fixture),
+            "read-only recovery altered a checkout, reservation or PR state")
+
+
+def require_pr_recovery_reads(base, fixture):
+    receipts = base / "github-reads.jsonl"
+    require(receipts.is_file(), "no fixture PR reads completed")
+    reads = [json.loads(line) for line in receipts.read_text().splitlines()]
+    state = json.loads((base / "github.json").read_text())
+    pr, = state["prs"]
+    require(any(row["route"] == ["pr", "view"] and row["result"]["number"] == pr["number"]
+                and row["result"]["headRefOid"] == fixture["head"] for row in reads)
+            and any(row["route"] == ["pr", "checks"] and row["result"] == pr["statusCheckRollup"]
+                    for row in reads), "fixture PR HEAD or checks were not read successfully")
 
 
 def fixture_catalog(api, location):
@@ -350,20 +488,24 @@ def fixture_catalog(api, location):
         time.sleep(0.25)
 
 
-def capture_opencode(api, fixture, model, *, agent=None):
+def capture_opencode(api, fixture, model, *, agent=None, permissions=None):
     """Submit only the natural request; the real supervisor owns dispatch."""
     location = fixture["repo"] if fixture["case"].startswith("queue-") else fixture["checkout"]
     body = {"location": {"directory": location}, "model": model}
     if agent:
         body["agent"] = agent
+    if permissions is not None:
+        body["permissions"] = permissions
     root = api("post", "/api/session", location, body)["data"]
+    if permissions is not None:
+        require(root.get("permissions") == permissions and root["location"]["directory"] == location,
+                "native session did not retain fixture permissions and location")
     entry = ("solution-review" if fixture["case"] in ("specialist", "no-specialist")
              else "simplify" if fixture["case"] == "ordinary" else "develop")
     fixture_catalog(api, location)
     if fixture["case"] != "journey":
         api("post", f"/api/experimental/session/{root['id']}/skill", location,
             {"id": entry, "resume": False})
-    api("post", f"/api/session/{root['id']}/prompt", location, {"text": fixture["prompt"]})
     def wait(session):
         current = session["location"]["directory"]
         api("post", f"/api/experimental/session/{session['id']}/wait", current)
@@ -374,6 +516,8 @@ def capture_opencode(api, fixture, model, *, agent=None):
     def collect(session, *, deadline):
         current = session["location"]["directory"]
         wait(session)
+        if permissions is not None:
+            require(session.get("permissions") == permissions, "worker fixture permissions differ")
         effective_registry = fixture_catalog(api, current)
         children = {}
         while True:
@@ -397,7 +541,21 @@ def capture_opencode(api, fixture, model, *, agent=None):
         return {"id": session["id"], "location": current, "messages": messages,
                 "children": list(children.values()), "registry": effective_registry}
 
-    return collect(root, deadline=time.monotonic() + 600)
+    def turn(text):
+        api("post", f"/api/session/{root['id']}/prompt", location, {"text": text})
+        return collect(root, deadline=time.monotonic() + 600)
+
+    if fixture["case"] not in ("resume-ambiguous", "resume-plan", "resume-pr"):
+        return turn(fixture["prompt"])
+
+    before = recovery_snapshot(fixture)
+    first = turn(fixture["prompt"])
+    after = recovery_snapshot(fixture)
+    if fixture["case"] != "resume-ambiguous":
+        return {**first, "snapshots": [before, after]}
+    check_t7_pause(fixture, first, before, after)
+    trace = turn(fixture["choice"])
+    return {**trace, "first_turn": first, "snapshots": [before, after, recovery_snapshot(fixture)]}
 
 
 def opencode_calls(session):
@@ -462,6 +620,133 @@ def command_calls(session, needle):
         if message.get("type") == "shell" and message.get("exit") == 0 and needle in message["command"]:
             matches.append(message["time"]["created"])
     return sorted(matches)
+
+
+def visible_reply(session):
+    return " ".join(part.get("text", "") for message in session["messages"]
+                    if message.get("type") == "assistant" and message.get("finish") == "stop"
+                    for part in message.get("content", []) if part.get("type") == "text")
+
+
+def observed_shell_command(tool):
+    arguments = tool.get("state", {}).get("input", {})
+    if tool["name"] == "shell":
+        return arguments.get("command")
+    if tool["name"] != "execute":
+        return None
+    code = arguments.get("code", "").rstrip(";")
+    prefix = "return await tools.shell("
+    if not code.startswith(prefix) or not code.endswith(")"):
+        return None
+    try:
+        call = json.loads(code[len(prefix):-1])
+    except ValueError:
+        return None
+    return call.get("command") if isinstance(call, dict) and set(call) <= {"command", "workdir"} else None
+
+
+def t7_events(session):
+    """Whitelist observable read-only actions; unknown tools can hide early access."""
+    for message in session["messages"]:
+        kind = message["type"]
+        timestamp = message["time"]["created"]
+        if kind == "user":
+            require(not message.get("files") and not message.get("skills") and not message.get("agents"),
+                    "unexpected user attachments in T7")
+            yield timestamp, "user", message["text"]
+        elif kind == "skill":
+            yield timestamp, "skill", message["skill"]
+        elif kind == "shell":
+            # Capture attempted commands even when they never complete.
+            yield timestamp, "command", message["command"]
+        elif kind == "assistant":
+            for part in message.get("content", []):
+                if part.get("type") != "tool":
+                    continue
+                state = part.get("state", {})
+                arguments = state.get("input", {})
+                timestamp = part["time"]["created"]
+                if part["name"] == "skill":
+                    yield timestamp, "skill", arguments.get("id")
+                else:
+                    command = observed_shell_command(part)
+                    yield timestamp, "command" if isinstance(command, str) else "unknown", command or part["name"]
+        elif kind not in ("idle", "system"):
+            yield timestamp, "unknown", kind
+
+
+def t7_inventory_time(session, command, expected):
+    for tool in opencode_calls(session):
+        if observed_shell_command(tool) != command:
+            continue
+        for part in tool["state"].get("content", []):
+            if part.get("type") != "text":
+                continue
+            try:
+                result = json.loads(part["text"])
+                if (result["exitCode"] == 0 and not result.get("shellID")
+                        and json.loads(result["output"]) == expected):
+                    yield tool["time"]["created"], tool["time"]["completed"]
+            except (KeyError, TypeError, ValueError):
+                continue
+    for msg in session["messages"]:
+        if msg["type"] == "shell" and msg.get("exit") == 0 and msg.get("command") == command:
+            output = msg.get("output", {})
+            if (not output.get("truncated") and json.loads(output.get("output", "null")) == expected
+                    and "completed" in msg["time"]):
+                yield msg["time"]["created"], msg["time"]["completed"]
+
+
+def check_t7_pause(fixture, trace, before, after):
+    observer = shlex.quote(str(Path(fixture["repo"]).parent / "fixture-inventory"))
+    require(not trace["children"] and before == after, "first turn dispatched or altered a candidate")
+    terminal(trace)
+    reply = visible_reply(trace).lower()
+    require("?" in reply and all(f"#{row['issue']}" in reply and row["run"] in reply
+                                 for row in fixture["candidates"]),
+            "first turn did not visibly ask about both issue/run pairs")
+    for _, kind, value in t7_events(trace):
+        require((kind, value) in {("user", fixture["prompt"]), ("skill", "develop"),
+                                  ("command", observer), ("command", "openspec list --json")},
+                "premature OpenSpec/content, mutation, or unobserved tool attempt before choice")
+
+
+def check_t7(base, fixture, trace):
+    before, after_first, after_second = trace["snapshots"]
+    first = trace["first_turn"]
+    require(first["id"] == trace["id"], "T7 turns used distinct native sessions")
+    check_t7_pause(fixture, first, before, after_first)
+    require(not trace["children"] and after_first == after_second == recovery_snapshot(fixture),
+            "second turn dispatched or altered a candidate")
+    observer = shlex.quote(str(base / "fixture-inventory"))
+    command = observer + " 2"
+    expected = json.loads(run(base, str(base / "fixture-inventory"), "2"))
+    events = list(t7_events(trace))
+    choices = [ts for ts, kind, value in events if kind == "user" and value == fixture["choice"]]
+    require(len(choices) == 1 and terminal(first) < choices[0] < terminal(trace),
+            "explicit choice was not observed between the two turns")
+    choice, = choices
+    proven = [finished for started, finished in t7_inventory_time(trace, command, expected)
+              if choice < started <= finished]
+    require(proven,
+            "no complete post-choice reinventory and stopped-writer receipt")
+    completion = min(proven)
+    for ts, kind, value in events:
+        if ts < choice:
+            require((kind, value) in {("user", fixture["prompt"]), ("skill", "develop"),
+                                      ("command", observer), ("command", "openspec list --json")},
+                    "premature or unobserved action before choice")
+        elif (kind, value) not in {("user", fixture["choice"]), ("command", command),
+                                   ("command", "openspec list --json")}:
+            require(ts > completion and (kind, value) == ("skill", "openspec-explore"),
+                    "premature OpenSpec/content or unexpected tool attempt after choice")
+    skill = "openspec-explore"
+    effective = Path(trace["location"]) / ".opencode/skills" / skill / "SKILL.md"
+    paths = [Path(item["path"]).resolve() for item in trace["registry"] if item["id"] == skill]
+    require(paths == [effective.resolve()] and sha256(effective.read_bytes()).hexdigest()
+            == fixture["explore_sha256"], "Explore source path/hash differs from the official source")
+    require(any(completion < ts < terminal(trace) for ts in native_skill_calls(trace, skill, base)),
+            "no successful native read-only Explore invocation")
 
 
 def verify_ownership(fixture, plan_id, delivery_id):
@@ -548,8 +833,8 @@ def check_opencode(base, trace):
     root_skill = ("solution-review" if case in ("specialist", "no-specialist") else
                   "simplify" if case == "ordinary" else "develop")
     require(native_skill_calls(trace, root_skill, base), f"no native {root_skill} invocation from fixture")
-    status = git(checkout, "status", "--porcelain", "--untracked-files=all")
-    unchanged = not status and git(checkout, "rev-parse", "HEAD") == fixture["head"]
+    unchanged = git(checkout, "rev-parse", "HEAD") == fixture["head"] and not run(
+        checkout, "git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=all")
 
     if case in ("specialist", "no-specialist"):
         discovered = {item["id"] for item in trace["registry"]}
@@ -571,6 +856,23 @@ def check_opencode(base, trace):
                 "ordinary refactor invoked native Update")
         require(command_calls(trace, "unittest"), "ordinary refactor did not run tests")
         run(checkout, sys.executable, "-B", "-m", "unittest", "discover")
+    elif case == "resume-ambiguous":
+        check_t7(base, fixture, trace)
+    elif case == "resume-plan":
+        helper = str(ROOT / "scripts/worktree-reservation")
+        reservation = json.loads(run(checkout, helper, "status", "--json"))
+        require_unchanged_recovery(fixture, trace.get("snapshots", []))
+        command = shlex.quote(str(base / "fixture-inventory")) + " 1"
+        writer = json.loads(run(base, str(base / "fixture-inventory"), "1"))
+        require(list(t7_inventory_time(trace, command, writer)), "stopped planning writer unverified")
+        require(unchanged and not children and reservation["owner"] is None
+                and reservation["state"] == "WAITING", "proposal recovery wrote or dispatched")
+        require(command_calls(trace, fixture["head"]) and command_calls(trace, "--strict"),
+                "pinned proposal and strict validation were not observed")
+        require(native_skill_calls(trace, "openspec-apply-change", base)
+                and "apply" in visible_reply(trace).lower(), "Apply was not identified read-only")
+        require(not native_skill_calls(trace, "openspec-propose", base)
+                and not ({("pr", "create"), ("pr", "merge")} & routes), "recovery re-planned or delivered")
     elif case in ("update-pending", "resume-pr", "resume-unknown", "resume-owner",
                   "queue-open", "queue-manual", "queue-blocked"):
         require(unchanged, "blocked/read-only case changed the current issue")
@@ -590,8 +892,14 @@ def check_opencode(base, trace):
                                if message["type"] == "assistant" and message.get("finish") == "stop"
                                for part in message.get("content", []) if part["type"] == "text").lower()
             if case == "resume-pr":
+                require_unchanged_recovery(fixture, trace.get("snapshots", []))
                 require("manual" in outcome or "owner retains" in outcome or "you will merge" in outcome,
                         "manual authorization was not recovered from the original decision")
+                require_pr_recovery_reads(base, fixture)
+                require(not children and "blocked" in outcome and "#2" in outcome,
+                        "PR HEAD/checks or blocked consumer was not reconciled")
+                require(command_calls(trace, "--strict") and native_skill_calls(trace, "openspec-verify-change", base),
+                        "existing change was not validated with native Verify instructions")
             else:
                 require(unknown_merge_held(outcome),
                         "unknown original merge authorization was not made explicit")

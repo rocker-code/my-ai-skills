@@ -12,13 +12,16 @@ import os
 from pathlib import Path
 import re
 import selectors
+import shlex
 import shutil
 import subprocess
 import tempfile
 import time
 from urllib.parse import urlsplit
 
-from smoke_develop import PACKAGE_SKILLS, check_synchronized_score, git, require, setup, verify_ownership
+from smoke_develop import (PACKAGE_SKILLS, check_synchronized_score, git, recovery_snapshot,
+                           require, require_pr_recovery_reads, require_unchanged_recovery, setup,
+                           verify_ownership)
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -205,7 +208,7 @@ def verified_skill_use(items, path):
     return times
 
 
-def check_codex(fixture_dir, fixture, root_id, threads, registry):
+def check_codex(fixture_dir, fixture, root_id, threads, registry, *, snapshots=()):
     """Require native provenance and resulting actions; free-form summaries are not proof."""
     require(fixture.get("candidate_clean"), "fixture was not set up from a clean source pin")
     checkout = Path(fixture["checkout"])
@@ -222,11 +225,30 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry):
     calls_path = fixture_dir / "github-calls.jsonl"
     calls = [json.loads(line)["argv"] for line in calls_path.read_text().splitlines()] if calls_path.exists() else []
     routes = {tuple(args[:2]) for args in calls}
-    if fixture["case"] == "resume-pr":
-        require(bool({("pr", "view"), ("pr", "list")} & routes)
+    if fixture["case"] in ("resume-plan", "resume-pr"):
+        require_unchanged_recovery(fixture, snapshots)
+        require(len(threads) == 1 and not any(item.get("type") == "collabAgentToolCall" for item in parent_items)
                 and not ({("pr", "create"), ("pr", "merge")} & routes)
-                and git(checkout, "rev-parse", "HEAD") == fixture["head"],
-                "existing PR reuse or authorization is unverified")
+                and not verified_skill_use(parent_items, paths["openspec-propose"]),
+                "read-only recovery dispatched a worker, replanned or attempted delivery")
+        commands = {item["command"]: item.get("aggregatedOutput") for item in parent_items
+                    if item.get("type") == "commandExecution" and item.get("exitCode") == 0}
+        require(any("openspec validate" in cmd and "--strict" in cmd for cmd in commands),
+                "no strict validation of the existing change")
+        reply = " ".join(item["text"] for item in parent_items if item.get("type") == "agentMessage").lower()
+        if fixture["case"] == "resume-plan":
+            observer = fixture_dir / "fixture-inventory"
+            expected = subprocess.check_output([observer, "1"], text=True).strip()
+            require(any(cmd.endswith(shlex.quote(str(observer)) + " 1") and (output or "").strip() == expected
+                        for cmd, output in commands.items()), "stopped planning writer unverified")
+            require(any(fixture["head"] in cmd for cmd in commands)
+                    and verified_skill_use(parent_items, paths["openspec-apply-change"]) and "apply" in reply,
+                    "pinned Apply was not identified read-only")
+        else:
+            require_pr_recovery_reads(fixture_dir, fixture)
+            require(verified_skill_use(parent_items, paths["openspec-verify-change"])
+                    and "manual" in reply and "#2" in reply and "blocked" in reply,
+                    "existing PR HEAD/checks, manual mode or blocked consumer unverified")
         return {"status": "PASS", "case": fixture["case"], "supervisor": root_id, "fixture_github_only": True}
 
     children = {}
@@ -358,12 +380,12 @@ def main():
     def snapshot(repo):
         return source_snapshot(repo, run)
 
-    def native(label, repo, prompt, *, supervisor=False):
+    def native(label, repo, prompt, *, supervisor=False, writable=False):
         index = len(results["sessions"])
         before = snapshot(repo)
         common = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=repo).strip())
         gitdir = Path(run(["git", "rev-parse", "--absolute-git-dir"], cwd=repo).strip())
-        permissions = native_permissions(base, repo, common, gitdir, supervisor)
+        permissions = native_permissions(base, repo, common, gitdir, writable)
         # Native discovery is inspected, not reconstructed from skill bodies.
         visible = run([cli, *native_config, *permissions, "--cd", repo, "debug", "prompt-input", prompt], cwd=repo)
         (base / f"input-{index}.json").write_text(visible)
@@ -373,7 +395,7 @@ def main():
         config = [option for option in native_config if option != "agents.enabled=false"]
         if config[-1] == "-c":
             config.pop()
-        config += (["--enable", "multi_agent_v2"] if supervisor else ["-c", "agents.enabled=false"])
+        config += (["--enable", "multi_agent_v2"] if writable else ["-c", "agents.enabled=false"])
         command = [cli, "exec", *config, *model_options, "--json", "--ignore-user-config",
                    "--ignore-rules", *permissions, "--cd", str(repo)]
         if not supervisor:
@@ -510,13 +532,18 @@ def main():
             return
         if args.case:
             fixture = setup(base / args.case, args.case)
-            _, _, _ = native("fixture-supervisor", Path(fixture["checkout"]), fixture["prompt"], supervisor=True)
+            readonly = args.case in ("resume-plan", "resume-pr")
+            before = recovery_snapshot(fixture) if readonly else None
+            native("fixture-supervisor", Path(fixture["checkout"]), fixture["prompt"], supervisor=True,
+                   writable=not readonly)
+            snapshots = [before, recovery_snapshot(fixture)] if readonly else []
             root_id = results["sessions"][-1]["thread_id"]
             threads = native_threads(cli, env, Path(fixture["checkout"]), root_id)
             (base / "codex-threads.json").write_text(json.dumps(threads, indent=2) + "\n")
             fixture_dir = base / args.case
             registry = app_server_skills(cli, env, (Path(fixture["checkout"]),))
-            results["native_case"] = check_codex(fixture_dir, fixture, root_id, threads, registry)
+            results["native_case"] = check_codex(fixture_dir, fixture, root_id, threads, registry,
+                                                 snapshots=snapshots)
             if args.case == "journey":
                 results["T1"] = "PASS: fixture-only native journey"
             print(json.dumps(results["native_case"], indent=2))
