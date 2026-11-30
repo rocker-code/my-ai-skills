@@ -18,7 +18,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from smoke_develop import git, require, setup, verify_ownership
+from smoke_develop import check_synchronized_score, git, require, setup, verify_ownership
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIONS = {"explore": "openspec-explore", "propose": "openspec-propose",
@@ -270,8 +270,7 @@ def check_codex(fixture_dir, fixture, root_id, threads, registry):
                 and item.get("exitCode") == 0 and item.get("cwd") == str(checkout)]
     require(any("unittest" in cmd for cmd in commands) and any("openspec archive" in cmd for cmd in commands)
             and ("pr", "create") in routes and ("pr", "merge") not in routes, "delivery actions unverified")
-    archive = checkout / "openspec/changes/archive"
-    require(archive.is_dir() and any(archive.iterdir()), "OpenSpec archive output is absent")
+    check_synchronized_score(checkout)
     prs = json.loads((fixture_dir / "github.json").read_text())["prs"]
     require(len(prs) == 1 and prs[0]["headRefOid"] == git(checkout, "rev-parse", "HEAD"),
             "fixture delivery does not match the candidate")

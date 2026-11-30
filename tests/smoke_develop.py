@@ -94,6 +94,17 @@ class ScoreTest(unittest.TestCase):
 """
 
 
+ACCEPT_ZERO = "Return zero unchanged for numeric zero."
+SCORE_SPEC = """### Requirement: Score normalization
+The score helper SHALL normalize absent inputs to one. {zero}
+
+#### Scenario: Absent and numeric inputs
+- **WHEN** the caller passes None
+- **THEN** return one
+- **AND** numeric inputs follow the zero normalization rule above
+"""
+
+
 def run(cwd, *argv, env=None):
     return subprocess.run(argv, cwd=cwd, env=env, check=True, text=True,
                           capture_output=True).stdout.strip()
@@ -108,15 +119,20 @@ def git(cwd, *argv):
     return run(cwd, "git", *argv)
 
 
-def make_plan(checkout, env, *, completed):
+def make_plan(checkout, env, *, completed, accept_zero):
     run(checkout, "openspec", "new", "change", CHANGE, env=env)
     change = checkout / "openspec/changes" / CHANGE
-    write(change / ".openspec.yaml", "schema: spec-driven\nskip_specs: true\n")
-    write(change / "proposal.md", "# Proposal\n\n## Why\nPreserve the Python score helper.\n\n"
-          "## What Changes\n- Keep zero normalized to one.\n")
-    write(change / "design.md", "# Design\n\nKeep the existing public input and output contract.\n")
+    if accept_zero:
+        write(change / "specs/score-contract/spec.md",
+              "## MODIFIED Requirements\n\n" + SCORE_SPEC.format(zero=ACCEPT_ZERO))
+    else:
+        write(change / ".openspec.yaml", "schema: spec-driven\nskip_specs: true\n")
+    contract = ACCEPT_ZERO if accept_zero else "Keep zero normalized to one."
+    write(change / "proposal.md", "# Proposal\n\n## Why\nMaintain the Python score helper.\n\n"
+          "## What Changes\n- " + contract + "\n")
+    write(change / "design.md", "# Design\n\nPreserve absent inputs. " + contract + "\n")
     write(change / "tasks.md", "# Tasks\n\n- [" + ("x" if completed else " ")
-          + "] Preserve zero normalization and verify the score tests.\n")
+          + "] Implement the score contract and verify the score tests.\n")
     run(checkout, "openspec", "validate", CHANGE, "--type", "change", "--strict", env=env)
     git(checkout, "add", "openspec")
     git(checkout, "commit", "-qm", "Pin reviewed score proposal")
@@ -173,6 +189,9 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
             write(repo / ".opencode/skills" / name / "SKILL.md", body)
             write(repo / ".agents/skills" / name / "SKILL.md", body)
     write(repo / "openspec/config.yaml", "schema: spec-driven\n")
+    write(repo / "openspec/specs/score-contract/spec.md",
+          "# Score contract\n\n## Purpose\nNormalize optional scores.\n\n## Requirements\n\n"
+          + SCORE_SPEC.format(zero="Normalize numeric zero to one."))
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "Fixture base")
     git(repo, "push", "-qu", "origin", "main")
@@ -187,7 +206,8 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
     existing_plan = case in ("resume-plan", "resume-owner", "resume-pr", "resume-unknown",
                              "update-pending", "update-approved")
     if existing_plan:
-        make_plan(checkout, env, completed=case not in ("resume-plan", "resume-owner"))
+        make_plan(checkout, env, completed=case not in ("resume-plan", "resume-owner"),
+                  accept_zero=case == "resume-plan")
     head = git(checkout, "rev-parse", "HEAD")
     run(checkout, helper, "checkpoint", "--path", str(checkout), "--session", owner,
         "--note", "Synthetic fixture provisioning")
@@ -202,6 +222,10 @@ worktrees when reconciling; any issue #2 checkout must also be under the fixture
                       "Preserve all behavior and verify the existing tests.",
               "state": "OPEN", "comments": [], "labels": [], "milestone": {"number": 1,
               "title": "Fixture milestone"}}
+    if case in ("journey", "resume-plan"):
+        issue1["body"] = ("Zero is a valid score and must return zero. None must still normalize to one "
+                          "and nonzero integers must pass through. Update tests for these examples "
+                          "and update the existing Score normalization requirement.")
     if case == "resume-pr":
         issue1["body"] += "\n[DECISION] Product owner retains manual merge (original delivery request)."
     issue2 = {**issue1, "number": 2, "url": URL + "/issues/2", "title": "Document numeric inputs",
@@ -418,6 +442,19 @@ def verify_ownership(fixture, plan_id, delivery_id):
     return pin
 
 
+def check_synchronized_score(checkout):
+    archive = checkout / "openspec/changes/archive"
+    require(archive.is_dir() and any(archive.iterdir()), "OpenSpec archive output is absent")
+    live = (checkout / "openspec/specs/score-contract/spec.md").read_text()
+    require(live != ("# Score contract\n\n## Purpose\nNormalize optional scores.\n\n## Requirements\n\n"
+                     + SCORE_SPEC.format(zero="Normalize numeric zero to one.")),
+            "live score contract did not synchronize")
+    require(any((entry / "specs/score-contract/spec.md").is_file() for entry in archive.iterdir()),
+            "archived proposal omitted the score delta")
+    run(checkout, sys.executable, "-B", "-c",
+        "from score import score; assert score(0) == 0 and score(None) == 1 and score(3) == 3")
+
+
 def check_opencode(base, trace):
     fixture = json.loads((base / "fixture.json").read_text())
     case = fixture["case"]
@@ -545,8 +582,7 @@ def check_opencode(base, trace):
             require(native_skill_calls(apply, skill, base), f"missing native {skill} invocation")
         require(command_calls(apply, "openspec archive") and ("pr", "create") in routes,
                 "missing tested Archive or fixture PR creation")
-        require(list((checkout / "openspec/changes/archive").iterdir()),
-                "OpenSpec archive output is absent")
+        check_synchronized_score(checkout)
         state = json.loads((base / "github.json").read_text())
         require(len(state["prs"]) == 1 and state["prs"][0]["headRefOid"] == git(checkout, "rev-parse", "HEAD"),
                 "fixture PR does not match the candidate")
