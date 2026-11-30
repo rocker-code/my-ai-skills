@@ -9,6 +9,7 @@ A [#86](https://github.com/rocker-code/my-ai-skills/issues/86) consolida uma ent
 - **BREAKING**: distribuir seis skills próprias: `create-issue`, `refine-issue`, `develop`, `solution-review`, `simplify` e `update-changelog`. Migrar referências ativas e remover as demais entradas próprias, inclusive as específicas de plataforma. Preservar as skills oficiais do OpenSpec e a autoria consolidada.
 - Usar `develop` para supervisionar uma issue ou milestone. Usar dois workers nativos e sequenciais no mesmo checkout isolado: planejamento com Explore, revisão da solução, Propose e validação; depois Apply, testes, Verify conforme a política, Archive e entrega autorizada.
 - Preservar retomada por evidência, reserva exclusiva, salvaguardas M2T, revisão independente quando exigida, CI e autorização de merge. Uma fila aguarda merge e fechamento comprovados da issue ativa e atualização da base antes de começar a seguinte; bloqueio ou espera por merge manual interrompe a fila.
+- Transferir a verificação de provas e o bloqueio por tentativa falha para a entrega em `develop`, e a verificação independente de evidências e pré-flight para o revisor quando exigido. Manter a prova por obrigação e a suíte obrigatória no HEAD final limpo.
 - Manter `simplify` independente de OpenSpec e acionar Update nativo antes de alterações materiais ao contrato aprovado. Detectar especialistas externos disponíveis por capacidade e relevância em `solution-review`, sem instalação automática.
 - Manter a limpeza residual para a [#78](https://github.com/rocker-code/my-ai-skills/issues/78). Preservar arquivos históricos e a mudança pendente da #61; a #86 exige sua própria prova de retomada, sem incorporar gates, execução, autorização ou resultados da #61/#82.
 
@@ -20,6 +21,9 @@ A [#86](https://github.com/rocker-code/my-ai-skills/issues/86) consolida uma ent
 
 - `issue-delivery`: coordenação nativa em duas sessões, sequência de milestone, revisão da solução, controle de alterações materiais e retomada.
 - `global-workflow-distribution`: catálogo canônico e orientação de desenvolvimento/retomada em OpenCode e Codex, com atualização segura dos caminhos gerenciados.
+- `test-evidence`: reconciliação por obrigação, handoff e suíte final na entrega em `develop` e na revisão independente.
+- `retry-diagnosis`: bloqueio da preparação de PR em `develop` enquanto houver tentativa ativa não resolvida.
+- `validation-preflight`: preservar a política compartilhada na entrega em `develop` e na revisão independente sem skill de auditoria separada.
 
 ## Impact
 

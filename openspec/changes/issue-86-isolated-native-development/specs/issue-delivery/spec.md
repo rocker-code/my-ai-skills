@@ -59,7 +59,7 @@ O coordenador SHALL selecionar uma issue ou um milestone exato, preservar depend
 #### Scenario: Interrupção ou PR existente
 - **WHEN** o agente encontra uma execução interrompida ou PR correspondente à issue
 - **THEN** reconcilia escopo, revisão, checkout, posse, execução e checks atuais, preserva trabalho e reusa o mesmo change ou PR no próximo passo comprovado
-- **AND** em caso de escopo ou posse ambíguos, bloqueia escrita e relata o mínimo necessário; testes sem término verificável ficam desconhecidos e apenas obrigações incompletas ou invalidadas são repetidas após preflight
+- **AND** em caso de escopo ou posse ambíguos, bloqueia escrita e relata o mínimo necessário; testes sem término verificável ficam desconhecidos. Repete apenas obrigações incompletas ou invalidadas após pré-flight, incluindo a suíte final obrigatória sempre que o HEAD mudar, e preserva o bloqueio da preparação de PR quando há tentativa ativa não resolvida
 
 #### Scenario: Merge autorizado
 - **WHEN** o modo auto-if-green está autorizado e revisão, HEAD e requisitos de repositório são satisfeitos
