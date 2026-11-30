@@ -1,119 +1,89 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1690" viewBox="0 0 1720 1690" role="img" aria-labelledby="title desc">
-<title id="title">How AI Engineering Workflow works: from idea to merge</title>
-<desc id="desc">The Web agent creates and refines GitHub issues. The CLI agent coordinates OpenSpec planning, implementation, tests and review through merge.</desc>
-<rect width="1720" height="1690" fill="#0c1117" />
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1162" viewBox="0 0 1200 1162" role="img" aria-labelledby="title desc">
+<title id="title">How AI Engineering Workflow works</title>
+<desc id="desc">A developer describes a request to a web agent, which creates or refines a GitHub issue. The CLI coordinates separate OpenSpec planning and implementation sessions in one worktree. The PR records tests and the verified commit. Milestones advance one issue at a time.</desc>
+<defs>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1l5 3-5 3" fill="none" stroke="#93a4bc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<rect width="1200" height="1162" rx="26" fill="#0d1117"/>
+<rect x="1" y="1" width="1198" height="1160" rx="25" fill="none" stroke="#303b4a"/>
 <g font-family="DejaVu Sans, sans-serif">
-<text x="70" y="60" font-size="19" fill="#8b98a6" font-weight="bold">FROM IDEA TO MERGE</text>
-<text x="70" y="120" font-size="46" fill="#e6edf3" font-weight="bold">How AI Engineering Workflow works</text>
-<text x="70" y="166" font-size="26" fill="#a4afbc" font-weight="normal">The Web agent defines the work. The CLI agent delivers with OpenSpec.</text>
-<rect x="70" y="210" width="1580" height="282" rx="18" fill="#10252c" stroke="#43b9cd" stroke-width="2" />
-<text x="96" y="250" font-size="22" fill="#65d4e4" font-weight="bold">1   CREATE AND REFINE ISSUES · WEB AGENT</text>
-<text x="96" y="293" font-size="29" fill="#e6edf3" font-weight="bold">ChatGPT · Claude · other agents with project instructions</text>
-<text x="96" y="345" font-size="23" fill="#e6edf3" font-weight="bold">You describe the need</text>
-<text x="96" y="383" font-size="19" fill="#afc2cc" font-weight="normal">Feature, problem or design.</text>
-<text x="96" y="413" font-size="19" fill="#afc2cc" font-weight="normal">Project instructions point to the skills.</text>
-<text x="650" y="345" font-size="23" fill="#e6edf3" font-weight="bold">The agent uses the issue authoring skills</text>
-<text x="650" y="383" font-size="19" fill="#afc2cc" font-weight="normal">Inspects code, decisions and contracts.</text>
-<text x="650" y="413" font-size="19" fill="#afc2cc" font-weight="normal">Defines acceptance, tests, design and i18n.</text>
-<text x="1200" y="345" font-size="23" fill="#e6edf3" font-weight="bold">The issue lives in GitHub</text>
-<text x="1200" y="383" font-size="19" fill="#afc2cc" font-weight="normal">Clear scope and dependencies.</text>
-<text x="1200" y="413" font-size="19" fill="#afc2cc" font-weight="normal">Accessible decisions and references.</text>
-<path d="M570 369 L617 369" stroke="#65d4e4" stroke-width="3" fill="none" />
-<path d="M607 363 L617 369 L607 375" fill="#65d4e4" />
-<path d="M1123 369 L1167 369" stroke="#65d4e4" stroke-width="3" fill="none" />
-<path d="M1157 363 L1167 369 L1157 375" fill="#65d4e4" />
-<text x="96" y="462" font-size="19" fill="#65d4e4" font-weight="normal">create-issue  ·  refine-issue</text>
-<path d="M860 492 L860 535" stroke="#65d4e4" stroke-width="3" fill="none" />
-<path d="M854 525 L860 535 L866 525" fill="#65d4e4" />
-<rect x="70" y="540" width="1580" height="110" rx="18" fill="#1a2036" stroke="#8262e3" stroke-width="2" />
-<text x="96" y="576" font-size="18" fill="#baa3ff" font-weight="bold">ORCHESTRATION · CLI AGENT</text>
-<text x="96" y="615" font-size="28" fill="#e6edf3" font-weight="bold">“Take care of this issue: URL” or a milestone</text>
-<text x="1138" y="579" font-size="18" fill="#baa3ff" font-weight="normal">develop</text>
-<text x="1138" y="614" font-size="21" fill="#b7bdca" font-weight="normal">One issue at a time; verify merge and refresh base.</text>
-<path d="M860 650 L860 683" stroke="#a78bfa" stroke-width="3" fill="none" />
-<path d="M854 673 L860 683 L866 673" fill="#a78bfa" />
-<text x="70" y="704" font-size="19" fill="#8b98a6" font-weight="bold">ISSUE-DRIVEN EXECUTION · PLAN → IMPLEMENT → REVIEW</text>
-<rect x="70" y="735" width="500" height="657" rx="18" fill="#121921" stroke="#303842" stroke-width="2" />
-<rect x="94" y="758" width="43" height="43" rx="10" fill="#58a6ff" stroke="#58a6ff" stroke-width="2" />
-<text x="106" y="789" font-size="26" fill="#0c1117" font-weight="bold">2</text>
-<text x="155" y="791" font-size="29" fill="#e6edf3" font-weight="bold">Plan</text>
-<text x="94" y="840" font-size="21" fill="#9ca9b6" font-weight="normal">Understand before changing</text>
-<rect x="94" y="874" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="94" y="874" width="5" height="123" fill="#58a6ff" />
-<text x="113" y="910" font-size="25" fill="#e6edf3" font-weight="bold">Check the issue</text>
-<text x="113" y="945" font-size="18" fill="#b2bdc9" font-weight="normal">Current code, scope and questions.</text>
-<text x="113" y="977" font-size="17" fill="#58a6ff" font-weight="normal">OpenSpec Explore</text>
-<path d="M320 1000 L320 1023" stroke="#58a6ff" stroke-width="3" fill="none" />
-<path d="M314 1013 L320 1023 L326 1013" fill="#58a6ff" />
-<rect x="94" y="1027" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="94" y="1027" width="5" height="123" fill="#58a6ff" />
-<text x="113" y="1063" font-size="25" fill="#e6edf3" font-weight="bold">Explore and specify</text>
-<text x="113" y="1098" font-size="18" fill="#b2bdc9" font-weight="normal">OpenSpec proposal reviewed and validated.</text>
-<text x="113" y="1130" font-size="17" fill="#58a6ff" font-weight="normal">solution-review · OpenSpec Propose</text>
-<path d="M320 1153 L320 1176" stroke="#58a6ff" stroke-width="3" fill="none" />
-<path d="M314 1166 L320 1176 L326 1166" fill="#58a6ff" />
-<rect x="94" y="1180" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="94" y="1180" width="5" height="123" fill="#58a6ff" />
-<text x="113" y="1216" font-size="25" fill="#e6edf3" font-weight="bold">Prepare execution</text>
-<text x="113" y="1251" font-size="18" fill="#b2bdc9" font-weight="normal">Readiness and cross-project contract.</text>
-<text x="113" y="1283" font-size="17" fill="#58a6ff" font-weight="normal">Validate and pin proposal</text>
-<text x="94" y="1361" font-size="17" fill="#9ca9b6" font-weight="normal">Material decisions return to the owner.</text>
-<rect x="610" y="735" width="500" height="657" rx="18" fill="#121921" stroke="#303842" stroke-width="2" />
-<rect x="634" y="758" width="43" height="43" rx="10" fill="#b68cff" stroke="#b68cff" stroke-width="2" />
-<text x="646" y="789" font-size="26" fill="#0c1117" font-weight="bold">3</text>
-<text x="695" y="791" font-size="29" fill="#e6edf3" font-weight="bold">Implement</text>
-<text x="634" y="840" font-size="21" fill="#9ca9b6" font-weight="normal">Execute the validated proposal</text>
-<rect x="634" y="874" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="634" y="874" width="5" height="123" fill="#b68cff" />
-<text x="653" y="910" font-size="25" fill="#e6edf3" font-weight="bold">Implement</text>
-<text x="653" y="945" font-size="18" fill="#b2bdc9" font-weight="normal">Fresh session with the pinned proposal.</text>
-<text x="653" y="977" font-size="17" fill="#b68cff" font-weight="normal">OpenSpec Apply</text>
-<path d="M860 1000 L860 1023" stroke="#b68cff" stroke-width="3" fill="none" />
-<path d="M854 1013 L860 1023 L866 1013" fill="#b68cff" />
-<rect x="634" y="1027" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="634" y="1027" width="5" height="123" fill="#b68cff" />
-<text x="653" y="1063" font-size="25" fill="#e6edf3" font-weight="bold">Test and verify</text>
-<text x="653" y="1098" font-size="18" fill="#b2bdc9" font-weight="normal">Focused scenarios and required checks.</text>
-<text x="653" y="1130" font-size="17" fill="#b68cff" font-weight="normal">Local tests and checks</text>
-<path d="M860 1153 L860 1176" stroke="#b68cff" stroke-width="3" fill="none" />
-<path d="M854 1166 L860 1176 L866 1166" fill="#b68cff" />
-<rect x="634" y="1180" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="634" y="1180" width="5" height="123" fill="#b68cff" />
-<text x="653" y="1216" font-size="25" fill="#e6edf3" font-weight="bold">Open the Pull Request</text>
-<text x="653" y="1251" font-size="18" fill="#b2bdc9" font-weight="normal">Verify and archive the change.</text>
-<text x="653" y="1283" font-size="17" fill="#b68cff" font-weight="normal">OpenSpec Archive · update-changelog</text>
-<text x="634" y="1361" font-size="17" fill="#9ca9b6" font-weight="normal">Evidence and checks accompany the PR.</text>
-<rect x="1150" y="735" width="500" height="657" rx="18" fill="#121921" stroke="#303842" stroke-width="2" />
-<rect x="1174" y="758" width="43" height="43" rx="10" fill="#3fb950" stroke="#3fb950" stroke-width="2" />
-<text x="1186" y="789" font-size="26" fill="#0c1117" font-weight="bold">4</text>
-<text x="1235" y="791" font-size="29" fill="#e6edf3" font-weight="bold">Review and merge</text>
-<text x="1174" y="840" font-size="21" fill="#9ca9b6" font-weight="normal">Audit before merging</text>
-<rect x="1174" y="874" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="1174" y="874" width="5" height="123" fill="#3fb950" />
-<text x="1193" y="910" font-size="25" fill="#e6edf3" font-weight="bold">Audit in another session</text>
-<text x="1193" y="945" font-size="18" fill="#b2bdc9" font-weight="normal">Requirements, code and architecture.</text>
-<text x="1193" y="977" font-size="17" fill="#3fb950" font-weight="normal">Independent review</text>
-<path d="M1400 1000 L1400 1023" stroke="#3fb950" stroke-width="3" fill="none" />
-<path d="M1394 1013 L1400 1023 L1406 1013" fill="#3fb950" />
-<rect x="1174" y="1027" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="1174" y="1027" width="5" height="123" fill="#3fb950" />
-<text x="1193" y="1063" font-size="25" fill="#e6edf3" font-weight="bold">Fix and reassess</text>
-<text x="1193" y="1098" font-size="18" fill="#b2bdc9" font-weight="normal">Findings require renewed verification.</text>
-<text x="1193" y="1130" font-size="17" fill="#3fb950" font-weight="normal">Verify final HEAD</text>
-<path d="M1400 1153 L1400 1176" stroke="#3fb950" stroke-width="3" fill="none" />
-<path d="M1394 1166 L1400 1176 L1406 1166" fill="#3fb950" />
-<rect x="1174" y="1180" width="452" height="123" rx="13" fill="#1c2633" stroke="#1c2633" stroke-width="2" />
-<rect x="1174" y="1180" width="5" height="123" fill="#3fb950" />
-<text x="1193" y="1216" font-size="25" fill="#e6edf3" font-weight="bold">Merge when approved</text>
-<text x="1193" y="1251" font-size="18" fill="#b2bdc9" font-weight="normal">CI, audits and protections satisfied.</text>
-<text x="1193" y="1283" font-size="17" fill="#3fb950" font-weight="normal">Merge when green</text>
-<text x="1174" y="1361" font-size="17" fill="#9ca9b6" font-weight="normal">Release and deployment are separate.</text>
-<text x="450" y="1433" font-size="21" fill="#e3b341" font-weight="normal">On failure: fix and rerun affected checks before merging.</text>
-<rect x="70" y="1460" width="1580" height="82" rx="18" fill="#13232b" stroke="#28525e" stroke-width="2" />
-<text x="96" y="1491" font-size="17" fill="#65d4e4" font-weight="bold">CONTINUITY BETWEEN SESSIONS</text>
-<text x="96" y="1523" font-size="23" fill="#e6edf3" font-weight="normal">ai-memory · Context, notes and work resumption across agents.</text>
-<rect x="70" y="1560" width="1580" height="82" rx="18" fill="#151c24" stroke="#303842" stroke-width="2" />
-<text x="96" y="1591" font-size="17" fill="#9ca9b6" font-weight="bold">RECORDS AND CONTINUOUS IMPROVEMENT</text>
-<text x="96" y="1623" font-size="23" fill="#e6edf3" font-weight="normal">GitHub keeps decisions and evidence.</text>
-<text x="70" y="1673" font-size="16" fill="#83909f" font-weight="normal">Simplified workflow · rocker-code/my-ai-skills</text>
-</g></svg>
+  <text x="48" y="83" fill="#f0f5fa" font-weight="bold" font-size="46">How it works</text>
+  <text x="50" y="123" fill="#bac7d6" font-size="23">From idea to merge with GitHub and OpenSpec.</text>
+  <rect x="48" y="166" width="1104" height="120" rx="16" fill="#1b2331" stroke="#485b77"/>
+  <text x="74" y="206" fill="#a8bfff" font-size="17" font-weight="bold" letter-spacing="1">DEVELOPER → WEB AGENT</text>
+  <text x="74" y="250" fill="#f0f5fa" font-size="26" font-weight="bold">Describe what you want to build or fix</text>
+  <text x="468" y="206" fill="#c5d1e0" font-size="17">ChatGPT, Claude, or another web agent</text><g transform="translate(860 194)">
+<rect x="0" y="3" width="264" height="60" rx="9" fill="#111924" stroke="#4c6180"/>
+<path d="M16 14h36a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H23l-7 4v-4a4 4 0 0 1-4-4v-7a4 4 0 0 1 4-4Z" fill="#4b63a0"/>
+<path d="M65 21h110m-110 6h72" stroke="#738bb2" stroke-width="3" stroke-linecap="round"/>
+<path d="M211 36h-36a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4h29l7 4v-4a4 4 0 0 0 4-4v-7a4 4 0 0 0-4-4Z" fill="#367c76"/>
+<path d="M161 43h-88m88 7h-56" stroke="#61978f" stroke-width="3" stroke-linecap="round"/>
+</g>
+  <path d="M600 292v26" fill="none" stroke="#93a4bc" stroke-width="2" marker-end="url(#arrow)"/>
+  <g transform="translate(0 178)">
+  <rect x="48" y="150" width="1104" height="126" rx="16" fill="#14242a" stroke="#326777"/>
+  <text x="74" y="193" fill="#7edadf" font-size="17" font-weight="bold" letter-spacing="1">GITHUB</text>
+  <text x="74" y="237" fill="#f0f5fa" font-size="28" font-weight="bold">The agent creates or refines the issue</text>
+  <text x="195" y="193" fill="#bfd0dd" font-size="17">Scope and acceptance criteria</text><g transform="translate(860 179)">
+<rect width="264" height="68" rx="9" fill="#101e25" stroke="#427889"/>
+<circle cx="16" cy="17" r="5" fill="none" stroke="#7edadf" stroke-width="1.7"/>
+<path d="M28 17h93m-91 17h117m-117 15h95" stroke="#7299ab" stroke-width="3" stroke-linecap="round"/>
+<path d="m13 33 3 3 5-6m-8 18 3 3 5-6" fill="none" stroke="#7edadf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="184" y="10" width="65" height="15" rx="7.5" fill="#21423f"/>
+<text x="216.5" y="21" fill="#b2ead5" text-anchor="middle" font-size="9" font-weight="bold">OPEN</text>
+</g>
+  <path d="M600 283v27" fill="none" stroke="#93a4bc" stroke-width="2" marker-end="url(#arrow)"/>
+  <g transform="translate(0 34)"><rect x="48" y="285" width="1104" height="514" rx="16" fill="#121923" stroke="#394a63"/>
+  <text x="74" y="328" fill="#a8bfff" font-size="17" font-weight="bold" letter-spacing="1">CLI AGENT WITH SKILL SUPPORT</text>
+  <text x="485" y="328" fill="#c5d1e0" font-size="15">Two sessions · OpenCode and Codex</text>
+  <text x="74" y="371" fill="#f0f5fa" font-size="28" font-weight="bold">“Handle this issue: &lt;URL&gt;”</text>
+  <g transform="translate(860 315)">
+<rect width="264" height="58" rx="9" fill="#0d1420" stroke="#4c6180"/>
+<path d="M0 15h264" stroke="#4c6180"/>
+<circle cx="12" cy="8" r="2" fill="#a8bfff"/><circle cx="20" cy="8" r="2" fill="#7594d2"/><circle cx="28" cy="8" r="2" fill="#4a659e"/>
+<g transform="translate(15 27)"><path d="m0 0 8 7-8 7m15 0h17" fill="none" stroke="#a8bfff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path d="M55 32h98m-98 10h61" stroke="#6681b5" stroke-width="2.5" stroke-linecap="round"/>
+</g><path d="M74 397H1125" stroke="#344256"/>
+  <text x="74" y="439" fill="#c5d1e0" font-size="20">The main session coordinates two sessions in the same worktree.</text>
+  <rect x="74" y="470" width="450" height="292" rx="12" fill="#1b2539" stroke="#465a84"/>
+  <text x="96" y="511" fill="#bacaff" font-size="22" font-weight="bold">Session 1 · Planning</text>
+  <rect x="96" y="531" width="90" height="40" rx="8" fill="#354977" stroke="#7893d7"/><text x="141" y="557" text-anchor="middle" fill="#f0f5fa" font-size="19" font-weight="bold">Explore</text><path d="M190 551h12" stroke="#94a8c4" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/><rect x="206" y="531" width="167" height="40" rx="8" fill="#17212e" stroke="#536177"/><text x="289.5" y="557" text-anchor="middle" fill="#c5d1e0" font-size="14" font-weight="normal">Solution review</text><path d="M378 551h12" stroke="#94a8c4" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/><rect x="395" y="531" width="107" height="40" rx="8" fill="#354977" stroke="#7893d7"/><text x="448.5" y="557" text-anchor="middle" fill="#f0f5fa" font-size="19" font-weight="bold">Propose</text>
+  <text x="96" y="591" fill="#c3cde1" font-size="18">Produces the implementation proposal.</text>
+  <g transform="translate(96 623)">
+<rect width="406" height="109" rx="9" fill="#121c2e" stroke="#425678"/>
+<rect x="17" y="13" width="46" height="65" rx="5" fill="#223150" stroke="#718cc8"/>
+<path d="M27 28h25m-25 9h22m-22 9h25m-25 9h15" stroke="#9bb1e9" stroke-width="2" stroke-linecap="round"/>
+<text x="79" y="34" fill="#d0dcfa" font-family="DejaVu Sans Mono, monospace" font-size="15">proposal.md</text>
+<path d="M80 51h134m-134 12h99" stroke="#6079ab" stroke-width="3" stroke-linecap="round"/>
+<path d="M260 46h59" stroke="#7c93c7" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="331" y="25" width="51" height="41" rx="6" fill="#263958" stroke="#718cc8"/>
+<path d="m343 45 8 8 17-16" fill="none" stroke="#abc5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</g><path d="M538 557H563" fill="none" stroke="#93a4bc" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="579" y="470" width="546" height="292" rx="12" fill="#172b29" stroke="#3f736a"/>
+  <text x="601" y="511" fill="#9de8d3" font-size="22" font-weight="bold">Session 2 · Implementation and delivery</text>
+  <rect x="601" y="531" width="90" height="40" rx="8" fill="#234b40" stroke="#5ca795"/><text x="646" y="557" text-anchor="middle" fill="#f0f5fa" font-size="19" font-weight="bold">Apply</text><path d="M696 551h12" stroke="#94a8c4" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/><rect x="714" y="531" width="91" height="40" rx="8" fill="#234b40" stroke="#5ca795"/><text x="759.5" y="557" text-anchor="middle" fill="#f0f5fa" font-size="19" font-weight="bold">Verify</text><path d="M810 551h12" stroke="#94a8c4" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/><rect x="828" y="531" width="106" height="40" rx="8" fill="#234b40" stroke="#5ca795"/><text x="881" y="557" text-anchor="middle" fill="#f0f5fa" font-size="19" font-weight="bold">Archive</text><path d="M939 551h12" stroke="#94a8c4" stroke-width="1.6" fill="none" marker-end="url(#arrow)"/><rect x="957" y="531" width="66" height="40" rx="8" fill="#17212e" stroke="#536177"/><text x="990" y="557" text-anchor="middle" fill="#c5d1e0" font-size="14" font-weight="normal">PR</text>
+  <text x="601" y="591" fill="#c2d9d2" font-size="18">The PR records tests and the verified commit.</text>
+<g transform="translate(601 623)">
+<rect width="502" height="109" rx="9" fill="#10231f" stroke="#3f736a"/>
+<path d="M27 23v39m0-39c0 20 25 14 25 33" fill="none" stroke="#77c8b4" stroke-width="2.5"/>
+<circle cx="27" cy="23" r="5" fill="#10231f" stroke="#77c8b4" stroke-width="2"/>
+<circle cx="27" cy="62" r="5" fill="#10231f" stroke="#77c8b4" stroke-width="2"/>
+<circle cx="52" cy="56" r="5" fill="#10231f" stroke="#77c8b4" stroke-width="2"/>
+<text x="72" y="34" fill="#c0eadf" font-size="16" font-weight="bold">Pull request</text>
+<path d="M73 51h135m-135 12h104" stroke="#567f77" stroke-width="3" stroke-linecap="round"/>
+<rect x="320" y="29" width="163" height="32" rx="16" fill="#21443a"/>
+<path d="m336 44 4 4 7-8" fill="none" stroke="#a7e8ce" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="354" y="49" fill="#b0e9d3" font-size="14">Tests passed</text>
+</g>
+  </g>
+  <g transform="translate(0 227)">
+  <rect x="48" y="636" width="1104" height="72" rx="12" fill="#171f2a"/>
+  <g transform="translate(74 662)" fill="none" stroke="#9ab3ce" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" rx="4"/><path d="m4 9 3 3 6-6"/></g><text x="102" y="679" fill="#dbe7f5" font-size="19" font-weight="bold">Milestone</text>
+  <text x="215" y="679" fill="#bac7d6" font-size="19">One issue at a time.</text>
+  <path d="M454 657v31" stroke="#40506a"/>
+  <g transform="translate(479 663)" fill="none" stroke="#9ab3ce" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 1v16m0-16c0 10 7 11 15 11m-4-4 4 4-4 4"/></g><text x="508" y="679" fill="#dbe7f5" font-size="19" font-weight="bold">Merge</text>
+  <text x="593" y="679" fill="#bac7d6" font-size="19">After checks, or manually with “no merge”.</text>
+  </g>
+  </g>
+</g>
+</svg>
