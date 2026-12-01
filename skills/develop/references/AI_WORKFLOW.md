@@ -62,6 +62,15 @@ reservation, reuse the existing change/PR, and rerun incomplete or invalidated
 tests. Unknown completion, credentials or capabilities remain unknown, not
 approval, delivery or a reason to silently switch agents.
 
+## Waiting for execution
+
+- Keep the pending worker, test or CI execution identity and its completion mechanism in the existing task/handoff. Use native completion callbacks or an available blocking wait/event subscription instead of repeated status queries. Do not add a monitor, scheduled job or another persistent record for this purpose.
+- On reactivation, first reconcile the known pending execution and any existing wait. Reactivation alone is not evidence of failure or permission to restart work. Reuse the current execution and observer; do not dispatch duplicate workers, rerun tests or launch another watcher. Do independent authorized work if available; otherwise return to the supported wait.
+- Read status when the user requests it, a completion notification arrives, or concrete evidence requires recovery. If no completion mechanism is available, make a bounded status check to establish the state and report that limitation; do not create a sleep/poll loop. An unchanged running state is not a reason to repeat the same check within that turn.
+- Report meaningful transitions, results and actionable blockers, not a stream of test counters or repeated “still running” final answers. A requested progress update does not replace or duplicate the existing wait. Before advancing, verify the terminal result against the execution identity and current candidate; notification alone does not prove a passing gate.
+
+These rules govern the skill's coordination only. Do not disable, reconfigure or circumvent native goals, reactivation or other harness lifecycle features.
+
 ## Queue and merge
 
 `develop` selects one issue or one exact milestone. A single-issue request never authorizes prerequisites or siblings. Inventory dependency and PR metadata read-only. Do not Explore, Propose or otherwise start the next issue until the current PR actually merged, its associated issue closure is verified and the base refresh succeeds safely. Manual merge, missing confirmation or any blocker stops the queue. Cross-repository consumers need a [producer contract design review and frozen proof](integration-contract.md) against delivered producer code before implementation; an unmerged hard prerequisite is not delivery.

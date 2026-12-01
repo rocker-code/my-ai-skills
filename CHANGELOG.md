@@ -2,6 +2,10 @@
 
 ## Não lançado
 
+### Corrigido
+
+- A orientação do `develop` passa a reaproveitar execuções e esperas pendentes nas reativações, priorizar notificações nativas e evitar consultas, observadores e mensagens de progresso redundantes, sem alterar o goal ou o ciclo de vida do agente.
+
 ## [0.2.0] - 2026-11-30
 
 ### Adicionado
